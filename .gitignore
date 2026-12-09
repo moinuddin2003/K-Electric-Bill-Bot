@@ -1,0 +1,5 @@
+.env
+auth_config.yaml
+data/
+*.db
+__pycache__/

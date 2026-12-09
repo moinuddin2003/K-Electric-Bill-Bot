@@ -1,0 +1,13 @@
+streamlit
+streamlit-authenticator
+pyyaml
+agno
+python-dotenv
+groq
+lancedb
+pyarrow
+sqlalchemy
+ollama
+docling
+easyocr
+pytest
