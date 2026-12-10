@@ -1,0 +1,28 @@
+[client]
+toolbarMode = "minimal"          # no "Deploy" button for end users
+
+[server]
+runOnSave = false
+maxUploadSize = 10              # MB, matches MAX_PDF_BYTES in bill_store.py
+
+[browser]
+gatherUsageStats = false
+
+[theme]
+baseFontSize = 15
+font = "sans-serif"
+baseRadius = "large"             # rounded buttons and inputs
+
+[theme.light]
+primaryColor = "#2F6FED"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F4F5F7"
+textColor = "#1B1F2A"
+borderColor = "#E3E6EB"
+
+[theme.dark]
+primaryColor = "#6EA0FF"
+backgroundColor = "#14171F"
+secondaryBackgroundColor = "#1D212B"
+textColor = "#ECEEF3"
+borderColor = "#2C313D"

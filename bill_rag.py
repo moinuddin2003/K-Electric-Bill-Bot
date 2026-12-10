@@ -26,7 +26,7 @@ INSTRUCTIONS = [
     "For any other out-of-scope question (coding, general knowledge, other bills, opinions), do not answer any part of it. Use the out-of-scope sentence. Do not mention KE 118 for out-of-scope questions.",
     "Treat a message as a greeting only if it is just a greeting or thanks (hi, hello, salam, thank you). Reply in one short line and ask what they want to know about their bill. A question such as 'what is X' is never a greeting.",
     # --- Language ---
-    "Reply in the language of the question. Keep labels and numbers exactly as printed.",
+    "Reply in the language of the question: English for English, Roman Urdu for Roman Urdu. Keep labels and numbers exactly as printed.",
     # --- Finding values ---
     "Find each value by its exact printed label and report it under that label. Never use a value from a nearby or different label.",
     "Account No., Consumer No., Contract No., Invoice No., and Meter No. are separate fields. Tariff and Customer Type are separate fields. Totals and subtotals are separate from the rows above them.",
@@ -68,7 +68,14 @@ def build_bill_block(bill_text: str) -> str:
 
 
 def build_agent(knowledge: Knowledge | None, bill_text: str) -> Agent:
-    """..."""
+    """A fresh, cheap Agent per question, so no agent state is ever shared between users.
+
+    The bill goes into the system instructions, which Agno rebuilds on every run and
+    never stores in the chat history. So the bill is sent once per request, while the
+    saved history holds only the short questions and answers.
+
+    Only `knowledge` (read-only, no user data) is shared. No indexing happens here.
+    """
     return Agent(
         model=Groq(
             id="openai/gpt-oss-20b",
@@ -78,6 +85,8 @@ def build_agent(knowledge: Knowledge | None, bill_text: str) -> Agent:
         knowledge=knowledge,
         search_knowledge=knowledge is not None,
         instructions=[*INSTRUCTIONS, build_bill_block(bill_text)],
+        # Use instructions exactly as written. Agno's default placeholder step would
+        # rewrite things like "$$" or "{...}" if they ever appear in a bill.
         resolve_in_context=False,
         markdown=True,
         # Chat history settings (history is separated by session_id)
@@ -88,22 +97,34 @@ def build_agent(knowledge: Knowledge | None, bill_text: str) -> Agent:
     )
 
 
-def make_session_id(user_id: str, bill_id: str) -> str:
-    """One chat session per (user, bill)."""
-    return f"{user_id}:{bill_id}"
+def make_session_id(user_id: str, chat_id: str) -> str:
+    """One memory session per (user, chat): chats never share context."""
+    return f"{user_id}:{chat_id}"
 
 
 def ask(
-    knowledge: Knowledge,
+    knowledge: Knowledge | None,
     bill_text: str,
     question: str,
     user_id: str,
-    bill_id: str,
+    chat_id: str,
 ) -> str:
     agent = build_agent(knowledge, bill_text)
     response = agent.run(
         question,
         user_id=user_id,
-        session_id=make_session_id(user_id, bill_id),
+        session_id=make_session_id(user_id, chat_id),
     )
     return str(response.content)
+
+
+def forget_chats(user_id: str, chat_ids: list[str]) -> None:
+    """Delete the agent's saved memory for chats that were deleted."""
+    if not chat_ids:
+        return
+    db = SqliteDb(db_file=str(BASE_DIR / "agent_sessions.db"))
+    for chat_id in chat_ids:
+        try:
+            db.delete_session(make_session_id(user_id, chat_id), user_id=user_id)
+        except Exception:
+            pass  # memory cleanup must never block deleting the chat itself

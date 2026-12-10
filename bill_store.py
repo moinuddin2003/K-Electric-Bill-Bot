@@ -1,21 +1,27 @@
-"""Per-user storage for bills and chat messages.
+"""Per-user storage for bills, chats and chat messages.
 
 Layout on disk:
-    data/bills.db                               -> metadata + chat messages (SQLite)
+    data/bills.db                               -> bills, chats, messages (SQLite)
     data/users/<user_id>/pdfs/<bill_id>.pdf     -> original upload
     data/users/<user_id>/bills/<bill_id>.md     -> extracted markdown (the "cache")
+
+Model:
+    user  1 --- *  bill   (one uploaded PDF)
+    bill  1 --- *  chat   (a conversation about that bill)
+    chat  1 --- *  message
 
 bill_id is the first 12 chars of the PDF's SHA-256, so uploading the same PDF
 again (by the same user) skips OCR and reuses the cached markdown.
 
 Isolation rules (enforced here, not in the UI):
-  * user_id and bill_id are validated before they touch a SQL query or a path.
+  * user_id, bill_id and chat_id are validated before they touch a SQL query or a path.
   * Every query is filtered by user_id.
   * Files are always read/written under data/users/<user_id>/ only.
 """
 
 import hashlib
 import re
+import secrets
 import shutil
 import sqlite3
 from contextlib import contextmanager
@@ -29,9 +35,11 @@ DB_PATH = DATA_DIR / "bills.db"
 USERS_DIR = DATA_DIR / "users"
 
 MAX_PDF_BYTES = 10 * 1024 * 1024  # 10 MB
+DEFAULT_TITLE = "New chat"
+MAX_TITLE_CHARS = 60
 
 _USER_RE = re.compile(r"^[a-z0-9_-]{1,40}$")
-_BILL_RE = re.compile(r"^[0-9a-f]{12}$")
+_ID_RE = re.compile(r"^[0-9a-f]{12}$")  # bill ids and chat ids
 
 
 def make_user_id(username: str) -> str:
@@ -52,9 +60,25 @@ def _uid(user_id: str) -> str:
 
 
 def _bid(bill_id: str) -> str:
-    if not isinstance(bill_id, str) or not _BILL_RE.match(bill_id):
+    if not isinstance(bill_id, str) or not _ID_RE.match(bill_id):
         raise ValueError("Invalid bill id.")
     return bill_id
+
+
+def _cid(chat_id: str) -> str:
+    if not isinstance(chat_id, str) or not _ID_RE.match(chat_id):
+        raise ValueError("Invalid chat id.")
+    return chat_id
+
+
+def _now() -> str:
+    return datetime.now().isoformat(timespec="seconds")
+
+
+def make_title(text: str, limit: int = 40) -> str:
+    """One-line chat title from a question."""
+    text = " ".join((text or "").split())
+    return (text[:limit].rstrip() + "…") if len(text) > limit else text
 
 
 @contextmanager
@@ -81,17 +105,81 @@ def init_db() -> None:
                 uploaded_at TEXT NOT NULL,
                 PRIMARY KEY (user_id, bill_id)
             );
+            CREATE TABLE IF NOT EXISTS chats (
+                chat_id    TEXT NOT NULL,
+                user_id    TEXT NOT NULL,
+                bill_id    TEXT NOT NULL,
+                title      TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY (user_id, chat_id)
+            );
             CREATE TABLE IF NOT EXISTS messages (
                 id         INTEGER PRIMARY KEY AUTOINCREMENT,
                 user_id    TEXT NOT NULL,
                 bill_id    TEXT NOT NULL,
+                chat_id    TEXT,
                 role       TEXT NOT NULL,
                 content    TEXT NOT NULL,
                 created_at TEXT NOT NULL
             );
-            CREATE INDEX IF NOT EXISTS idx_messages_chat
-                ON messages (user_id, bill_id, id);
+            CREATE INDEX IF NOT EXISTS idx_chats_user ON chats (user_id, updated_at);
             """
+        )
+        # Older databases have messages without chat_id: add it, then migrate.
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(messages)")}
+        if "chat_id" not in columns:
+            conn.execute("ALTER TABLE messages ADD COLUMN chat_id TEXT")
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_messages_by_chat "
+            "ON messages (user_id, chat_id, id)"
+        )
+        _migrate_old_messages(conn)
+
+
+def _migrate_old_messages(conn: sqlite3.Connection) -> None:
+    """Turn messages saved per bill (old layout) into one chat per bill.
+
+    The new chat reuses the bill_id as its chat_id, so the agent's saved memory
+    (session id "<user>:<bill_id>") carries on seamlessly.
+    """
+    pairs = conn.execute(
+        "SELECT DISTINCT user_id, bill_id FROM messages WHERE chat_id IS NULL"
+    ).fetchall()
+    for user_id, bill_id in ((p["user_id"], p["bill_id"]) for p in pairs):
+        if not _owns_bill(conn, user_id, bill_id):  # orphaned messages
+            conn.execute(
+                "DELETE FROM messages WHERE chat_id IS NULL AND user_id = ? AND bill_id = ?",
+                (user_id, bill_id),
+            )
+            continue
+        first = conn.execute(
+            "SELECT content FROM messages WHERE chat_id IS NULL AND user_id = ? "
+            "AND bill_id = ? AND role = 'user' ORDER BY id LIMIT 1",
+            (user_id, bill_id),
+        ).fetchone()
+        span = conn.execute(
+            "SELECT MIN(created_at) AS first_at, MAX(created_at) AS last_at "
+            "FROM messages WHERE chat_id IS NULL AND user_id = ? AND bill_id = ?",
+            (user_id, bill_id),
+        ).fetchone()
+        conn.execute(
+            "INSERT OR IGNORE INTO chats "
+            "(chat_id, user_id, bill_id, title, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                bill_id,
+                user_id,
+                bill_id,
+                (make_title(first["content"]) if first else "") or DEFAULT_TITLE,
+                span["first_at"],
+                span["last_at"],
+            ),
+        )
+        conn.execute(
+            "UPDATE messages SET chat_id = ? "
+            "WHERE chat_id IS NULL AND user_id = ? AND bill_id = ?",
+            (bill_id, user_id, bill_id),
         )
 
 
@@ -174,13 +262,7 @@ def add_bill(user_id: str, filename: str, pdf_bytes: bytes) -> tuple[str, bool]:
         conn.execute(
             "INSERT INTO bills (user_id, bill_id, filename, file_hash, uploaded_at) "
             "VALUES (?, ?, ?, ?, ?)",
-            (
-                user_id,
-                bill_id,
-                Path(filename).name[:120],
-                file_hash,
-                datetime.now().isoformat(timespec="seconds"),
-            ),
+            (user_id, bill_id, Path(filename).name[:120], file_hash, _now()),
         )
     return bill_id, True
 
@@ -189,8 +271,10 @@ def list_bills(user_id: str) -> list[dict]:
     user_id = _uid(user_id)
     with _connect() as conn:
         rows = conn.execute(
-            "SELECT bill_id, filename, uploaded_at FROM bills "
-            "WHERE user_id = ? ORDER BY uploaded_at DESC",
+            "SELECT b.bill_id, b.filename, b.uploaded_at, "
+            "  (SELECT COUNT(*) FROM chats c "
+            "   WHERE c.user_id = b.user_id AND c.bill_id = b.bill_id) AS chat_count "
+            "FROM bills b WHERE b.user_id = ? ORDER BY b.uploaded_at DESC, b.rowid DESC",
             (user_id,),
         ).fetchall()
     return [dict(r) for r in rows]
@@ -205,59 +289,163 @@ def read_bill_markdown(user_id: str, bill_id: str) -> str:
     return (USERS_DIR / user_id / "bills" / f"{bill_id}.md").read_text(encoding="utf-8")
 
 
-def delete_bill(user_id: str, bill_id: str) -> None:
+def delete_bill(user_id: str, bill_id: str) -> list[str]:
+    """Delete a bill, its files and all chats about it.
+
+    Returns the ids of the deleted chats (so the caller can clear the agent's memory
+    for them). Returns [] and does nothing if the user doesn't own the bill.
+    """
     user_id, bill_id = _uid(user_id), _bid(bill_id)
     with _connect() as conn:
         if not _owns_bill(conn, user_id, bill_id):
-            return  # not this user's bill: do nothing
+            return []
+        chat_ids = [
+            r["chat_id"]
+            for r in conn.execute(
+                "SELECT chat_id FROM chats WHERE user_id = ? AND bill_id = ?",
+                (user_id, bill_id),
+            )
+        ]
         conn.execute(
-            "DELETE FROM messages WHERE user_id = ? AND bill_id = ?",
-            (user_id, bill_id),
+            "DELETE FROM messages WHERE user_id = ? AND bill_id = ?", (user_id, bill_id)
         )
         conn.execute(
-            "DELETE FROM bills WHERE user_id = ? AND bill_id = ?",
-            (user_id, bill_id),
+            "DELETE FROM chats WHERE user_id = ? AND bill_id = ?", (user_id, bill_id)
+        )
+        conn.execute(
+            "DELETE FROM bills WHERE user_id = ? AND bill_id = ?", (user_id, bill_id)
         )
     (USERS_DIR / user_id / "pdfs" / f"{bill_id}.pdf").unlink(missing_ok=True)
     (USERS_DIR / user_id / "bills" / f"{bill_id}.md").unlink(missing_ok=True)
+    return chat_ids
 
 
-def delete_user_data(user_id: str) -> None:
-    """Remove everything stored for a user."""
+def delete_user_data(user_id: str) -> list[str]:
+    """Remove everything stored for a user. Returns the deleted chat ids."""
     user_id = _uid(user_id)
     with _connect() as conn:
+        chat_ids = [
+            r["chat_id"]
+            for r in conn.execute(
+                "SELECT chat_id FROM chats WHERE user_id = ?", (user_id,)
+            )
+        ]
         conn.execute("DELETE FROM messages WHERE user_id = ?", (user_id,))
+        conn.execute("DELETE FROM chats WHERE user_id = ?", (user_id,))
         conn.execute("DELETE FROM bills WHERE user_id = ?", (user_id,))
     shutil.rmtree(USERS_DIR / user_id, ignore_errors=True)
+    return chat_ids
 
 
-# ------------------------------------------------------------- messages
-def add_message(user_id: str, bill_id: str, role: str, content: str) -> None:
+# ---------------------------------------------------------------- chats
+_CHAT_SELECT = (
+    "SELECT c.chat_id, c.bill_id, c.title, c.created_at, c.updated_at, b.filename "
+    "FROM chats c JOIN bills b ON b.user_id = c.user_id AND b.bill_id = c.bill_id "
+)
+
+
+def create_chat(user_id: str, bill_id: str) -> str:
+    """Start a new chat about one of the user's bills. Returns the chat_id."""
     user_id, bill_id = _uid(user_id), _bid(bill_id)
-    if role not in ("user", "assistant"):
-        raise ValueError("Invalid role.")
     with _connect() as conn:
         if not _owns_bill(conn, user_id, bill_id):
             raise KeyError("Bill not found for this user.")
+        chat_id = secrets.token_hex(6)
+        now = _now()
         conn.execute(
-            "INSERT INTO messages (user_id, bill_id, role, content, created_at) "
-            "VALUES (?, ?, ?, ?, ?)",
-            (
-                user_id,
-                bill_id,
-                role,
-                content,
-                datetime.now().isoformat(timespec="seconds"),
-            ),
+            "INSERT INTO chats (chat_id, user_id, bill_id, title, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (chat_id, user_id, bill_id, DEFAULT_TITLE, now, now),
+        )
+    return chat_id
+
+
+def list_chats(user_id: str) -> list[dict]:
+    """The user's chats, most recently active first."""
+    user_id = _uid(user_id)
+    with _connect() as conn:
+        rows = conn.execute(
+            _CHAT_SELECT
+            + "WHERE c.user_id = ? ORDER BY c.updated_at DESC, c.rowid DESC",
+            (user_id,),
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def get_chat(user_id: str, chat_id: str) -> dict | None:
+    """One chat, or None if it doesn't exist or belongs to someone else."""
+    user_id, chat_id = _uid(user_id), _cid(chat_id)
+    with _connect() as conn:
+        row = conn.execute(
+            _CHAT_SELECT + "WHERE c.user_id = ? AND c.chat_id = ?", (user_id, chat_id)
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def rename_chat(user_id: str, chat_id: str, title: str) -> None:
+    user_id, chat_id = _uid(user_id), _cid(chat_id)
+    title = " ".join((title or "").split())[:MAX_TITLE_CHARS]
+    if not title:
+        raise ValueError("Chat name cannot be empty.")
+    with _connect() as conn:
+        conn.execute(
+            "UPDATE chats SET title = ? WHERE user_id = ? AND chat_id = ?",
+            (title, user_id, chat_id),
         )
 
 
-def get_messages(user_id: str, bill_id: str) -> list[dict]:
-    user_id, bill_id = _uid(user_id), _bid(bill_id)
+def delete_chat(user_id: str, chat_id: str) -> bool:
+    """Delete one chat and its messages. False if it isn't this user's chat."""
+    user_id, chat_id = _uid(user_id), _cid(chat_id)
+    with _connect() as conn:
+        exists = conn.execute(
+            "SELECT 1 FROM chats WHERE user_id = ? AND chat_id = ?", (user_id, chat_id)
+        ).fetchone()
+        if not exists:
+            return False
+        conn.execute(
+            "DELETE FROM messages WHERE user_id = ? AND chat_id = ?", (user_id, chat_id)
+        )
+        conn.execute(
+            "DELETE FROM chats WHERE user_id = ? AND chat_id = ?", (user_id, chat_id)
+        )
+    return True
+
+
+# ------------------------------------------------------------- messages
+def add_message(user_id: str, chat_id: str, role: str, content: str) -> None:
+    user_id, chat_id = _uid(user_id), _cid(chat_id)
+    if role not in ("user", "assistant"):
+        raise ValueError("Invalid role.")
+    with _connect() as conn:
+        chat = conn.execute(
+            "SELECT bill_id, title FROM chats WHERE user_id = ? AND chat_id = ?",
+            (user_id, chat_id),
+        ).fetchone()
+        if chat is None:
+            raise KeyError("Chat not found for this user.")
+        now = _now()
+        conn.execute(
+            "INSERT INTO messages (user_id, bill_id, chat_id, role, content, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (user_id, chat["bill_id"], chat_id, role, content, now),
+        )
+        # The first question names the chat (like ChatGPT does).
+        new_title = chat["title"]
+        if role == "user" and chat["title"] == DEFAULT_TITLE:
+            new_title = make_title(content) or DEFAULT_TITLE
+        conn.execute(
+            "UPDATE chats SET updated_at = ?, title = ? WHERE user_id = ? AND chat_id = ?",
+            (now, new_title, user_id, chat_id),
+        )
+
+
+def get_messages(user_id: str, chat_id: str) -> list[dict]:
+    user_id, chat_id = _uid(user_id), _cid(chat_id)
     with _connect() as conn:
         rows = conn.execute(
             "SELECT role, content FROM messages "
-            "WHERE user_id = ? AND bill_id = ? ORDER BY id",
-            (user_id, bill_id),
+            "WHERE user_id = ? AND chat_id = ? ORDER BY id",
+            (user_id, chat_id),
         ).fetchall()
     return [dict(r) for r in rows]

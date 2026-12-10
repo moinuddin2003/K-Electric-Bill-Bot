@@ -23,12 +23,13 @@ A multi-user chatbot that answers questions about a customer's K-Electric electr
 
 - **Login and registration** with [streamlit-authenticator](https://github.com/mkhorasani/Streamlit-Authenticator). Passwords are stored hashed.
 - **PDF upload with OCR.** Bills are converted to markdown once with Docling and EasyOCR, then cached on disk. Uploading the same PDF again skips OCR.
-- **Multiple bills per user.** Pick which bill to chat about, or delete one.
-- **Per-user, per-bill chat.** History is saved and restored after a page refresh.
+- **Multiple bills per user.** Start a chat from any saved bill, or delete a bill.
+- **Multiple chats, ChatGPT-style.** Every chat appears in the sidebar, grouped by Today, Yesterday, Previous 7 days and Older. Search, rename and delete chats. Chats are titled automatically from the first question.
+- **Clean interface.** Centered layout, light and dark themes, mobile-friendly sidebar, and an account menu at the top right that holds the name and Log out.
 - **Accurate answers.** The full bill is given to the model, and the instructions require values to be reported exactly as printed.
 - **Bill-term explanations** (FCA, MUCT, LPS and others) from a separate knowledge base, kept apart from customer data.
 - **English and Roman Urdu** replies, matching the language of the question.
-- **Automated tests** for per-user isolation, login, and what is sent to the model. They run offline and need no API key.
+- **Automated tests** for per-user isolation, login, the screens, and what is sent to the model. They run offline and need no API key.
 
 ## How it works
 
@@ -39,6 +40,7 @@ A multi-user chatbot that answers questions about a customer's K-Electric electr
         ┌──────────────┬───┴──────────┬────────────────┐
         ▼              ▼              ▼                ▼
     auth.py       bill_store.py   bill_rag.py    knowledge_base.py
+    (+ ui.py: theme and layout helpers)
     (login)       (bills, chats,  (prompt and    (read-only knowledge
         │          OCR, files)     AI agent)      connection)
         │              ▲              │                ▲
@@ -67,9 +69,11 @@ The customer's bill is the only source for customer-specific values. The knowled
 
 ```
 bill-agent/
-├── app.py                    # Streamlit UI: login gate, sidebar, chat
-├── auth.py                   # Login / registration, returns the user_id
-├── bill_store.py             # Per-user storage: PDFs, OCR cache, bills, messages
+├── app.py                    # Streamlit UI: sidebar chat list, new-chat screen, chat
+├── ui.py                     # Theme CSS and small HTML helpers
+├── auth.py                   # Login / registration, account menu, returns the user_id
+├── .streamlit/config.toml    # Theme colours, upload limit, toolbar mode
+├── bill_store.py             # Per-user storage: PDFs, OCR cache, bills, chats, messages
 ├── bill_rag.py               # Agent, instructions, prompt handling
 ├── knowledge_base.py         # Read-only knowledge-base connection
 ├── index_knowledge.py        # One-off script that builds the knowledge index
@@ -80,15 +84,17 @@ bill-agent/
 ├── .env                      # GROQ_API_KEY (you create this)
 ├── test_isolation.py         # Per-user isolation tests
 ├── test_auth_flow.py         # Login and registration tests
+├── test_app_flow.py          # Screen tests (new chat, chat, rename, delete)
 ├── test_prompt_size.py       # Tests of what is sent to the model (offline)
 └── data/                     # Created at runtime (see "Data and storage")
 ```
 
 | File | Responsibility |
 |---|---|
-| `app.py` | The only file you run. Contains no business logic. |
-| `auth.py` | `require_login()` shows Log in / Register tabs and stops the page until the user is authenticated. |
-| `bill_store.py` | Validates IDs, saves PDFs, runs OCR, keeps the bill list and chat messages in SQLite, and enforces isolation. |
+| `app.py` | The only file you run. Draws the screens and contains no business logic. |
+| `ui.py` | Injects the CSS (sidebar rows, chat bubbles, account menu) and builds the small HTML pieces. |
+| `auth.py` | `require_login()` shows Log in / Create account and stops the page until the user is authenticated. After login it draws the account menu (top right) with Log out. |
+| `bill_store.py` | Validates IDs, saves PDFs, runs OCR, keeps bills, chats and messages in SQLite, and enforces isolation. |
 | `bill_rag.py` | Holds the instructions, cleans bill text, builds a new agent for each question and runs it. |
 | `knowledge_base.py` | Connects to the vector index. It never reads files or calls the embedder when opened. |
 | `index_knowledge.py` | Splits the glossary into chunks, embeds them and stores them. Run separately from the app. |
@@ -141,14 +147,16 @@ Run `python index_knowledge.py --reindex` whenever you edit `ke_bill_knowledge_b
 
 ## Using the app
 
-1. Open the **Register** tab and create an account. Passwords must be 8-20 characters and include upper case, lower case, a digit and a special character.
-2. Open the **Log in** tab and sign in.
-3. Use the sidebar to **upload a PDF bill**. The first upload can take a minute while OCR runs.
-4. Select the bill under **Your bills** and ask questions, for example:
+1. Open the **Create account** tab and register. Passwords must be 8-20 characters and include upper case, lower case, a digit and a special character.
+2. Open the **Log in** tab and sign in. You stay signed in after a page refresh.
+3. On the home screen, **upload a PDF bill**. The first upload can take a minute while OCR runs. A new chat opens automatically.
+4. Ask questions, for example:
    - "What is my due date?"
    - "Amount payable within due date?"
    - "FCA kya hota hai?"
-5. Use **Delete this bill** to remove a bill and its chat, and **Log out** when finished.
+5. Use the sidebar: **New chat** starts again, the search box filters chats (press **Enter**), and the **⋯** menu on a chat renames or deletes it. On a phone, open the sidebar with the arrow at the top left.
+6. To start a chat on an earlier bill, use **Use a saved bill** on the home screen. The bin icon there deletes a bill and all its chats.
+7. Your name at the top right opens the account menu with **Log out**.
 
 ## Data and storage
 
@@ -157,12 +165,14 @@ Everything is stored locally. These files are created while the app runs and are
 | Path | Contents |
 |---|---|
 | `auth_config.yaml` | Accounts, hashed passwords and the cookie-signing key. **Keep private and back it up.** |
-| `data/bills.db` | SQLite: bill list and on-screen chat messages |
+| `data/bills.db` | SQLite: bills, chats (title, bill, last activity) and on-screen messages |
 | `data/users/<user_id>/pdfs/` | Original uploaded PDFs |
 | `data/users/<user_id>/bills/` | Cached markdown produced by OCR |
 | `data/lancedb/` | Knowledge-base vector index |
 | `knowledge_contents.db` | Record of what has been indexed |
 | `agent_sessions.db` | Agno session memory (the last messages the model sees) |
+
+Older databases upgrade automatically on start: each existing bill becomes one chat with its messages, and the model's memory for it continues. Deleting a chat or a bill also deletes the model's memory for it.
 
 There are two separate chat histories. `data/bills.db` holds what is shown on screen. `agent_sessions.db` holds what the model sees as context.
 
@@ -173,7 +183,7 @@ There are two separate chat histories. `data/bills.db` holds what is shown on sc
 - **Every query is filtered by `user_id`.** Reading, deleting or writing messages for another user's bill fails or does nothing.
 - **Files stay in the owner's folder.** All reads and writes are under `data/users/<user_id>/`.
 - **No shared agent state.** A new agent is created for every question. Only the read-only knowledge connection is shared, and it holds no customer data.
-- **Separate memory per chat.** The session ID is `<user_id>:<bill_id>`, so no two users, and no two bills, share history.
+- **Separate memory per chat.** The session ID is `<user_id>:<chat_id>`, so no two users, and no two chats, share history. Every chat belongs to one user and one bill, and renaming or deleting checks the owner.
 - **Upload checks.** Files must start with `%PDF` and be 10 MB or smaller.
 - **Passwords** are hashed by streamlit-authenticator.
 
@@ -209,6 +219,7 @@ pytest -q
 |---|---|
 | `test_isolation.py` | One user cannot list, read, delete or message another user's bills. It also covers duplicate uploads, invalid IDs and upload validation. |
 | `test_auth_flow.py` | Login page, wrong password, successful login and registration with hashed password storage. |
+| `test_app_flow.py` | Streamlit screens in a simulated browser: new-chat screen, chat, titles, rename, delete, and falling back safely when a chat does not belong to the user. |
 | `test_prompt_size.py` | With a fake Groq server: the bill is sent once per request, the bill text arrives unchanged, and chats are never shared between users or between bills. |
 
 The tests use temporary folders and a fake PDF extractor and model, so they need no API key, no internet and no OCR models.
@@ -225,6 +236,8 @@ The tests use temporary folders and a fake PDF extractor and model, so they need
 | Chunk size and overlap for the knowledge base | `index_knowledge.py` |
 | Embedding model and search settings | `knowledge_base.py` |
 | Cookie name and expiry | `auth_config.yaml` |
+| Colours, font size, corner radius, upload limit | `.streamlit/config.toml` |
+| Sidebar, bubbles and menu styling | `ui.py` |
 
 ## Troubleshooting
 
@@ -235,6 +248,8 @@ The tests use temporary folders and a fake PDF extractor and model, so they need
 | Authentication or model errors from Groq | Check `GROQ_API_KEY` in `.env`. Rate-limit errors usually clear after a short wait. |
 | "Could not read this PDF" | The file must be a real PDF of 10 MB or less. Scanned or low-quality bills can fail OCR. |
 | The first upload is slow | OCR runs once per PDF and the first run also downloads models. Later uploads of the same PDF are instant. |
+| Chat search seems to do nothing | Press **Enter** after typing. Streamlit applies text boxes on Enter. |
+| Login is lost after logout or refresh behaves oddly | Wait a second after clicking Log in or Log out. The page pauses briefly so the browser can save or remove the login cookie. |
 | Answers use old chat context after an upgrade | Delete `agent_sessions.db` to reset the model's memory. On-screen history is not affected. |
 
 ## Limitations

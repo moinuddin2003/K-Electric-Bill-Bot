@@ -88,8 +88,8 @@ def _text(message: dict) -> str:
     return content if isinstance(content, str) else json.dumps(content)
 
 
-def _ask(question, user_id="u1", bill_id="b1", bill=BILL):
-    return bill_rag.ask(None, bill, question, user_id=user_id, bill_id=bill_id)
+def _ask(question, user_id="u1", chat_id="aaaaaaaaaaaa", bill=BILL):
+    return bill_rag.ask(None, bill, question, user_id=user_id, chat_id=chat_id)
 
 
 def test_bill_is_sent_once_per_request(sent):
@@ -118,14 +118,16 @@ def test_bill_text_is_not_altered(sent):
 
 
 def test_other_users_questions_never_leak(sent):
-    _ask("SECRET-QUESTION-OF-USER-ONE", user_id="u1", bill_id="b1")
-    _ask("hello from user two", user_id="u2", bill_id="b1")  # same bill id, other user
+    _ask("SECRET-QUESTION-OF-USER-ONE", user_id="u1", chat_id="aaaaaaaaaaaa")
+    _ask(
+        "hello from user two", user_id="u2", chat_id="aaaaaaaaaaaa"
+    )  # same chat id, other user
     second_request = json.dumps(sent[1])
     assert "SECRET-QUESTION-OF-USER-ONE" not in second_request
     assert "fake answer" not in second_request  # u1's reply isn't replayed to u2 either
 
 
-def test_same_user_other_bill_has_separate_history(sent):
-    _ask("QUESTION-ABOUT-BILL-ONE", user_id="u1", bill_id="b1")
-    _ask("question about bill two", user_id="u1", bill_id="b2")
-    assert "QUESTION-ABOUT-BILL-ONE" not in json.dumps(sent[1])
+def test_same_user_other_chat_has_separate_history(sent):
+    _ask("QUESTION-IN-CHAT-ONE", user_id="u1", chat_id="aaaaaaaaaaaa")
+    _ask("question in chat two", user_id="u1", chat_id="bbbbbbbbbbbb")
+    assert "QUESTION-IN-CHAT-ONE" not in json.dumps(sent[1])

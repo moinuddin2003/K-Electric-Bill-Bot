@@ -1,4 +1,5 @@
 """Login / registration flow tests. Run:  pytest -q test_auth_flow.py"""
+
 import yaml
 import pytest
 import streamlit_authenticator as stauth
@@ -21,12 +22,25 @@ def app():
 @pytest.fixture
 def config_path(tmp_path, monkeypatch):
     path = tmp_path / "auth_config.yaml"
-    path.write_text(yaml.safe_dump({
-        "cookie": {"name": "t", "key": "k" * 32, "expiry_days": 1},
-        "credentials": {"usernames": {"alice": {
-            "email": "a@x.com", "first_name": "Alice", "last_name": "A",
-            "password": stauth.Hasher.hash(PASSWORD), "roles": None, "logged_in": False}}},
-    }))
+    path.write_text(
+        yaml.safe_dump(
+            {
+                "cookie": {"name": "t", "key": "k" * 32, "expiry_days": 1},
+                "credentials": {
+                    "usernames": {
+                        "alice": {
+                            "email": "a@x.com",
+                            "first_name": "Alice",
+                            "last_name": "A",
+                            "password": stauth.Hasher.hash(PASSWORD),
+                            "roles": None,
+                            "logged_in": False,
+                        }
+                    }
+                },
+            }
+        )
+    )
     monkeypatch.setattr(auth, "CONFIG_PATH", path)
     return path
 
@@ -38,7 +52,7 @@ def run_app():
 def test_not_logged_in_shows_login_and_no_user_id(config_path):
     at = run_app()
     assert not at.exception
-    assert [t.label for t in at.tabs] == ["Log in", "Register"]
+    assert [t.label for t in at.tabs] == ["Log in", "Create account"]
     assert not any("UID=" in m.value for m in at.markdown)
 
 
@@ -63,13 +77,15 @@ def test_login_gives_hashed_user_id(config_path):
 def test_register_stores_hashed_password(config_path):
     at = run_app()
     # Register form fields, in page order after the 2 login inputs
-    at.text_input[2].set_value("Bob")          # First name
-    at.text_input[3].set_value("bob@x.com")    # Email
-    at.text_input[4].set_value("Builder")      # Last name
-    at.text_input[5].set_value("bob")          # Username
-    at.text_input[6].set_value(PASSWORD)       # Password
-    at.text_input[7].set_value(PASSWORD)       # Repeat password
+    at.text_input[2].set_value("Bob")  # First name
+    at.text_input[3].set_value("bob@x.com")  # Email
+    at.text_input[4].set_value("Builder")  # Last name
+    at.text_input[5].set_value("bob")  # Username
+    at.text_input[6].set_value(PASSWORD)  # Password
+    at.text_input[7].set_value(PASSWORD)  # Repeat password
     at.button[1].click().run()
     saved = yaml.safe_load(config_path.read_text())["credentials"]["usernames"]
     assert "bob" in saved
-    assert saved["bob"]["password"] != PASSWORD and saved["bob"]["password"].startswith("$2")
+    assert saved["bob"]["password"] != PASSWORD and saved["bob"]["password"].startswith(
+        "$2"
+    )
