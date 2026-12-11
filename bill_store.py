@@ -2,11 +2,11 @@
 
 Layout on disk:
     data/bills.db                               -> bills, chats, messages (SQLite)
-    data/users/<user_id>/pdfs/<bill_id>.pdf     -> original upload
+    data/users/<user_id>/pdfs/<bill_id>.<pdf|png|jpg>  -> original upload
     data/users/<user_id>/bills/<bill_id>.md     -> extracted markdown (the "cache")
 
 Model:
-    user  1 --- *  bill   (one uploaded PDF)
+    user  1 --- *  bill   (one uploaded PDF or image)
     bill  1 --- *  chat   (a conversation about that bill)
     chat  1 --- *  message
 
@@ -34,7 +34,26 @@ DATA_DIR = BASE_DIR / "data"
 DB_PATH = DATA_DIR / "bills.db"
 USERS_DIR = DATA_DIR / "users"
 
-MAX_PDF_BYTES = 10 * 1024 * 1024  # 10 MB
+MAX_PDF_BYTES = 10 * 1024 * 1024  # 10 MB (applies to every upload type)
+MAX_UPLOAD_BYTES = MAX_PDF_BYTES
+
+# Accepted uploads, detected from the file's first bytes (not its name).
+ALLOWED_EXTENSIONS = ("pdf", "png", "jpg", "jpeg")
+_SIGNATURES = (
+    (b"%PDF", "pdf"),
+    (b"\x89PNG\r\n\x1a\n", "png"),
+    (b"\xff\xd8\xff", "jpg"),  # .jpg and .jpeg are the same format
+)
+
+
+def detect_file_type(data: bytes) -> str | None:
+    """Return 'pdf', 'png' or 'jpg' from the file's content, else None."""
+    for sig, ext in _SIGNATURES:
+        if data.startswith(sig):
+            return ext
+    return None
+
+
 DEFAULT_TITLE = "New chat"
 MAX_TITLE_CHARS = 60
 
@@ -207,7 +226,7 @@ def _get_docling():
     # Imported and created on first use only, so the OCR models load once.
     from agno.tools.docling import DoclingTools
 
-    return DoclingTools(
+    tools = DoclingTools(
         pdf_enable_ocr=True,
         pdf_ocr_engine="easyocr",
         pdf_ocr_lang=["en"],
@@ -216,27 +235,48 @@ def _get_docling():
         pdf_enable_picture_description=False,
         pdf_document_timeout=120.0,
     )
+    # DoclingTools applies the OCR settings to PDFs only. Reuse the same settings
+    # for PNG/JPG so photos of a bill are read with the same engine. If this
+    # Docling version differs, images still work with Docling's own defaults.
+    try:
+        from docling.datamodel.base_models import InputFormat
+        from docling.document_converter import DocumentConverter, ImageFormatOption
+
+        pdf_option = tools.converter.format_to_options[InputFormat.PDF]
+        tools.converter = DocumentConverter(
+            format_options={
+                InputFormat.PDF: pdf_option,
+                InputFormat.IMAGE: ImageFormatOption(
+                    pipeline_options=pdf_option.pipeline_options
+                ),
+            }
+        )
+    except Exception:
+        pass
+    return tools
 
 
-def pdf_to_markdown(pdf_path: str | Path) -> str:
-    """Plain function called by our code at upload time (not an agent tool)."""
+def pdf_to_markdown(file_path: str | Path) -> str:
+    """Convert a PDF or image to markdown. Called by our code at upload time
+    (not an agent tool). The name is kept for older callers."""
     return _get_docling().convert_to_markdown(
-        source=str(pdf_path),
+        source=str(file_path),
         raises_on_error=True,
     )
 
 
 # ---------------------------------------------------------------- bills
 def add_bill(user_id: str, filename: str, pdf_bytes: bytes) -> tuple[str, bool]:
-    """Store a bill for a user. Returns (bill_id, is_new).
+    """Store a bill (PDF, PNG or JPG) for a user. Returns (bill_id, is_new).
 
-    If this user already uploaded the same PDF, OCR is skipped.
+    If this user already uploaded the same file, OCR is skipped.
     """
     user_id = _uid(user_id)
-    if not pdf_bytes.startswith(b"%PDF"):
-        raise ValueError("This file is not a PDF.")
-    if len(pdf_bytes) > MAX_PDF_BYTES:
-        raise ValueError("PDF is too large (max 10 MB).")
+    ext = detect_file_type(pdf_bytes)
+    if ext is None:
+        raise ValueError("This file is not a PDF, PNG or JPG.")
+    if len(pdf_bytes) > MAX_UPLOAD_BYTES:
+        raise ValueError("File is too large (max 10 MB).")
 
     file_hash = hashlib.sha256(pdf_bytes).hexdigest()
     bill_id = file_hash[:12]
@@ -246,7 +286,7 @@ def add_bill(user_id: str, filename: str, pdf_bytes: bytes) -> tuple[str, bool]:
             return bill_id, False
 
     pdf_dir, md_dir = _user_dirs(user_id)
-    pdf_path = pdf_dir / f"{bill_id}.pdf"
+    pdf_path = pdf_dir / f"{bill_id}.{ext}"
     md_path = md_dir / f"{bill_id}.md"
     pdf_path.write_bytes(pdf_bytes)
 
@@ -289,6 +329,13 @@ def read_bill_markdown(user_id: str, bill_id: str) -> str:
     return (USERS_DIR / user_id / "bills" / f"{bill_id}.md").read_text(encoding="utf-8")
 
 
+def _remove_bill_files(user_id: str, bill_id: str) -> None:
+    """Delete the original upload (any type) and the cached markdown."""
+    for ext in ALLOWED_EXTENSIONS:
+        (USERS_DIR / user_id / "pdfs" / f"{bill_id}.{ext}").unlink(missing_ok=True)
+    (USERS_DIR / user_id / "bills" / f"{bill_id}.md").unlink(missing_ok=True)
+
+
 def delete_bill(user_id: str, bill_id: str) -> list[str]:
     """Delete a bill, its files and all chats about it.
 
@@ -315,8 +362,7 @@ def delete_bill(user_id: str, bill_id: str) -> list[str]:
         conn.execute(
             "DELETE FROM bills WHERE user_id = ? AND bill_id = ?", (user_id, bill_id)
         )
-    (USERS_DIR / user_id / "pdfs" / f"{bill_id}.pdf").unlink(missing_ok=True)
-    (USERS_DIR / user_id / "bills" / f"{bill_id}.md").unlink(missing_ok=True)
+    _remove_bill_files(user_id, bill_id)
     return chat_ids
 
 

@@ -78,7 +78,7 @@ def build_agent(knowledge: Knowledge | None, bill_text: str) -> Agent:
     """
     return Agent(
         model=Groq(
-            id="openai/gpt-oss-20b",
+            id="openai/gpt-oss-120b",
             api_key=os.getenv("GROQ_API_KEY"),
             temperature=0,
         ),

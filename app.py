@@ -193,10 +193,10 @@ def _bill_label(bill: dict) -> str:
 def render_upload_card() -> None:
     n = st.session_state.setdefault("app_uploader_n", 0)
     with st.container(border=True):
-        st.html(ui.card_title("Upload a new bill", "PDF, up to 10 MB."))
+        st.html(ui.card_title("Upload a new bill", "PDF, PNG or JPG, up to 10 MB."))
         uploaded = st.file_uploader(
-            "Upload a PDF bill",
-            type=["pdf"],
+            "Upload a bill",
+            type=["pdf", "png", "jpg", "jpeg"],
             key=f"app_uploader_{n}",
             label_visibility="collapsed",
         )
@@ -204,7 +204,7 @@ def render_upload_card() -> None:
             return
         if st.session_state.get("app_bad_upload") == uploaded.file_id:
             st.error(
-                st.session_state.get("app_upload_error", "Could not read this PDF.")
+                st.session_state.get("app_upload_error", "Could not read this file.")
             )
             return
 
@@ -215,7 +215,7 @@ def render_upload_card() -> None:
                 )
             except Exception as e:
                 st.session_state["app_bad_upload"] = uploaded.file_id
-                st.session_state["app_upload_error"] = f"Could not read this PDF: {e}"
+                st.session_state["app_upload_error"] = f"Could not read this file: {e}"
                 st.rerun()
         start_chat(bill_id)
         st.session_state["app_uploader_n"] = n + 1  # empties the uploader

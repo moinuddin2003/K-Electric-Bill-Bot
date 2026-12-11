@@ -22,7 +22,7 @@ A multi-user chatbot that answers questions about a customer's K-Electric electr
 ## Features
 
 - **Login and registration** with [streamlit-authenticator](https://github.com/mkhorasani/Streamlit-Authenticator). Passwords are stored hashed.
-- **PDF upload with OCR.** Bills are converted to markdown once with Docling and EasyOCR, then cached on disk. Uploading the same PDF again skips OCR.
+- **PDF and image upload with OCR.** Upload a PDF, or a PNG / JPG photo or screenshot of a bill. It is converted to markdown once with Docling and EasyOCR, then cached on disk. Uploading the same file again skips OCR.
 - **Multiple bills per user.** Start a chat from any saved bill, or delete a bill.
 - **Multiple chats, ChatGPT-style.** Every chat appears in the sidebar, grouped by Today, Yesterday, Previous 7 days and Older. Search, rename and delete chats. Chats are titled automatically from the first question.
 - **Clean interface.** Centered layout, light and dark themes, mobile-friendly sidebar, and an account menu at the top right that holds the name and Log out.
@@ -52,7 +52,7 @@ A multi-user chatbot that answers questions about a customer's K-Electric electr
 **Uploading a bill**
 
 1. The user signs in. `auth.py` returns an internal `user_id`.
-2. `bill_store.add_bill()` checks the file (a real PDF, 10 MB or less) and computes its SHA-256 hash.
+2. `bill_store.add_bill()` checks the file (a real PDF, PNG or JPG, judged by its content and not its name, 10 MB or less) and computes its SHA-256 hash.
 3. If this user has not uploaded that PDF before, Docling runs OCR once and the markdown is saved under `data/users/<user_id>/bills/`.
 4. A row is added to `data/bills.db`.
 
@@ -149,7 +149,7 @@ Run `python index_knowledge.py --reindex` whenever you edit `ke_bill_knowledge_b
 
 1. Open the **Create account** tab and register. Passwords must be 8-20 characters and include upper case, lower case, a digit and a special character.
 2. Open the **Log in** tab and sign in. You stay signed in after a page refresh.
-3. On the home screen, **upload a PDF bill**. The first upload can take a minute while OCR runs. A new chat opens automatically.
+3. On the home screen, **upload a bill** (PDF, PNG or JPG). The first upload can take a minute while OCR runs. A new chat opens automatically.
 4. Ask questions, for example:
    - "What is my due date?"
    - "Amount payable within due date?"
@@ -166,7 +166,7 @@ Everything is stored locally. These files are created while the app runs and are
 |---|---|
 | `auth_config.yaml` | Accounts, hashed passwords and the cookie-signing key. **Keep private and back it up.** |
 | `data/bills.db` | SQLite: bills, chats (title, bill, last activity) and on-screen messages |
-| `data/users/<user_id>/pdfs/` | Original uploaded PDFs |
+| `data/users/<user_id>/pdfs/` | Original uploads (PDF, PNG or JPG) |
 | `data/users/<user_id>/bills/` | Cached markdown produced by OCR |
 | `data/lancedb/` | Knowledge-base vector index |
 | `knowledge_contents.db` | Record of what has been indexed |
@@ -184,7 +184,7 @@ There are two separate chat histories. `data/bills.db` holds what is shown on sc
 - **Files stay in the owner's folder.** All reads and writes are under `data/users/<user_id>/`.
 - **No shared agent state.** A new agent is created for every question. Only the read-only knowledge connection is shared, and it holds no customer data.
 - **Separate memory per chat.** The session ID is `<user_id>:<chat_id>`, so no two users, and no two chats, share history. Every chat belongs to one user and one bill, and renaming or deleting checks the owner.
-- **Upload checks.** Files must start with `%PDF` and be 10 MB or smaller.
+- **Upload checks.** The file type is read from the file's first bytes (PDF, PNG or JPG), so renaming a file does not get it past the check. Files must be 10 MB or smaller.
 - **Passwords** are hashed by streamlit-authenticator.
 
 Before a public deployment:
@@ -217,7 +217,7 @@ pytest -q
 
 | File | What it covers |
 |---|---|
-| `test_isolation.py` | One user cannot list, read, delete or message another user's bills. It also covers duplicate uploads, invalid IDs and upload validation. |
+| `test_isolation.py` | One user cannot list, read, delete or message another user's bills. It also covers duplicate uploads, invalid IDs, upload validation and PNG/JPG bills. |
 | `test_auth_flow.py` | Login page, wrong password, successful login and registration with hashed password storage. |
 | `test_app_flow.py` | Streamlit screens in a simulated browser: new-chat screen, chat, titles, rename, delete, and falling back safely when a chat does not belong to the user. |
 | `test_prompt_size.py` | With a fake Groq server: the bill is sent once per request, the bill text arrives unchanged, and chats are never shared between users or between bills. |
@@ -246,7 +246,7 @@ The tests use temporary folders and a fake PDF extractor and model, so they need
 | "Knowledge base is not indexed yet" | Run `python index_knowledge.py`. |
 | Connection errors during search or indexing | Start Ollama and run `ollama pull nomic-embed-text`. |
 | Authentication or model errors from Groq | Check `GROQ_API_KEY` in `.env`. Rate-limit errors usually clear after a short wait. |
-| "Could not read this PDF" | The file must be a real PDF of 10 MB or less. Scanned or low-quality bills can fail OCR. |
+| "Could not read this file" | The file must be a real PDF, PNG or JPG of 10 MB or less. Blurry, dark or low-resolution photos can fail OCR, so use a flat, well-lit, sharp picture. |
 | The first upload is slow | OCR runs once per PDF and the first run also downloads models. Later uploads of the same PDF are instant. |
 | Chat search seems to do nothing | Press **Enter** after typing. Streamlit applies text boxes on Enter. |
 | Login is lost after logout or refresh behaves oddly | Wait a second after clicking Log in or Log out. The page pauses briefly so the browser can save or remove the login cookie. |
