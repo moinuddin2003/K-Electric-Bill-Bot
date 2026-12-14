@@ -11,3 +11,5 @@ ollama
 docling
 easyocr
 pytest
+pymupdf
+pymupdf4llm

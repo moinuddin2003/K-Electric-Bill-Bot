@@ -25,8 +25,6 @@ INSTRUCTIONS = [
     "Out-of-scope sentence (use it exactly, with nothing before or after): 'I can only help with questions about your K-Electric bill and its terms. For example, ask about your due date, amount payable, units consumed, or what a charge means.'",
     "For any other out-of-scope question (coding, general knowledge, other bills, opinions), do not answer any part of it. Use the out-of-scope sentence. Do not mention KE 118 for out-of-scope questions.",
     "Treat a message as a greeting only if it is just a greeting or thanks (hi, hello, salam, thank you). Reply in one short line and ask what they want to know about their bill. A question such as 'what is X' is never a greeting.",
-    # --- Language ---
-    "Reply in the language of the question: English for English, Roman Urdu for Roman Urdu. Keep labels and numbers exactly as printed.",
     # --- Finding values ---
     "Find each value by its exact printed label and report it under that label. Never use a value from a nearby or different label.",
     "Account No., Consumer No., Contract No., Invoice No., and Meter No. are separate fields. Tariff and Customer Type are separate fields. Totals and subtotals are separate from the rows above them.",
@@ -77,6 +75,7 @@ def build_agent(knowledge: Knowledge | None, bill_text: str) -> Agent:
     Only `knowledge` (read-only, no user data) is shared. No indexing happens here.
     """
     return Agent(
+        id="ke-bill-assistant",
         model=Groq(
             id="openai/gpt-oss-120b",
             api_key=os.getenv("GROQ_API_KEY"),
@@ -99,7 +98,7 @@ def build_agent(knowledge: Knowledge | None, bill_text: str) -> Agent:
 
 def make_session_id(user_id: str, chat_id: str) -> str:
     """One memory session per (user, chat): chats never share context."""
-    return f"{user_id}:{chat_id}"
+    return f"ke-bill:{user_id}:{chat_id}"
 
 
 def ask(

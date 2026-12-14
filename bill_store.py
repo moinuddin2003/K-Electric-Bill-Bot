@@ -24,6 +24,12 @@ import re
 import secrets
 import shutil
 import sqlite3
+
+import pymupdf
+import time
+import logging
+
+logger = logging.getLogger(__name__)
 from contextlib import contextmanager
 from datetime import datetime
 from functools import lru_cache
@@ -226,43 +232,92 @@ def _get_docling():
     # Imported and created on first use only, so the OCR models load once.
     from agno.tools.docling import DoclingTools
 
-    tools = DoclingTools(
+    return DoclingTools(
         pdf_enable_ocr=True,
-        pdf_ocr_engine="easyocr",
+        pdf_ocr_engine="rapidocr",
         pdf_ocr_lang=["en"],
-        pdf_force_full_page_ocr=True,
+        pdf_force_full_page_ocr=False,
         pdf_enable_table_structure=True,
         pdf_enable_picture_description=False,
         pdf_document_timeout=120.0,
     )
-    # DoclingTools applies the OCR settings to PDFs only. Reuse the same settings
-    # for PNG/JPG so photos of a bill are read with the same engine. If this
-    # Docling version differs, images still work with Docling's own defaults.
-    try:
-        from docling.datamodel.base_models import InputFormat
-        from docling.document_converter import DocumentConverter, ImageFormatOption
 
-        pdf_option = tools.converter.format_to_options[InputFormat.PDF]
-        tools.converter = DocumentConverter(
-            format_options={
-                InputFormat.PDF: pdf_option,
-                InputFormat.IMAGE: ImageFormatOption(
-                    pipeline_options=pdf_option.pipeline_options
-                ),
-            }
-        )
-    except Exception:
-        pass
-    return tools
+
+def extract_pdf_fast(file_path: str | Path) -> str:
+    """Extract embedded PDF text without OCR."""
+
+    pages = []
+
+    with pymupdf.open(str(file_path)) as doc:
+        for page in doc:
+            text = page.get_text("text", sort=True)
+            pages.append(text)
+
+    return "\n\n".join(pages)
+
+
+def is_valid_bill_text(text: str) -> bool:
+    """Check whether essential bill fields are present."""
+
+    if not text or len(text.strip()) < 500:
+        return False
+
+    normalized = " ".join(text.lower().split())
+
+    required_fields = [
+        "account no",
+        "contract no",
+        "current reading",
+        "previous reading",
+        "current bill amount",
+        "amount payable within due date",
+        "electricity charges",
+        "taxes and duties",
+    ]
+
+    return all(field in normalized for field in required_fields)
 
 
 def pdf_to_markdown(file_path: str | Path) -> str:
-    """Convert a PDF or image to markdown. Called by our code at upload time
-    (not an agent tool). The name is kept for older callers."""
-    return _get_docling().convert_to_markdown(
+    """Fast PDF extraction with Docling OCR fallback."""
+
+    file_path = Path(file_path)
+    start = time.perf_counter()
+
+    # Fast path for digital PDFs
+    if file_path.suffix.lower() == ".pdf":
+        try:
+            text = extract_pdf_fast(file_path)
+
+            if is_valid_bill_text(text):
+                logger.warning(
+                    "PyMuPDF extraction completed in %.4f seconds",
+                    time.perf_counter() - start,
+                )
+                return text
+
+            logger.warning("PDF validation failed. Falling back to Docling.")
+
+        except Exception:
+            logger.exception("Fast PDF extraction failed.")
+
+    # Fallback for scanned PDFs, images or incomplete text
+    logger.warning("Using Docling OCR extraction.")
+
+    markdown = _get_docling().convert_to_markdown(
         source=str(file_path),
         raises_on_error=True,
     )
+
+    if not markdown or not markdown.strip():
+        raise ValueError("Could not extract readable bill data.")
+
+    logger.warning(
+        "Docling extraction completed in %.2f seconds",
+        time.perf_counter() - start,
+    )
+
+    return markdown
 
 
 # ---------------------------------------------------------------- bills

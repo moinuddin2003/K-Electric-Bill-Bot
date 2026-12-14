@@ -1,0 +1,93 @@
+                                                                       Scan With Banking App
+
+                                                                                                                         E-Bill
+                                                                                                              Contract No            30255255      Sanc Load                  1
+                                                                                                               Security Deposit                      Conn Load                  1
+                                                                                                              Invoice No.         736002408445        Tariff                   A1-R
+                                                                                                        Dispatch ID:            0513713\1      Customer Type         STAR
+                     : Nov-2026                   : 11-Nov-2026
+ M/S OLYMPIC TOWERS  .
+  FLAT # A 019 PLOT # FL 28 BLOCK-11 (OLYMPIC TOWER) GULSHAN-E-IQBAL                               User Name:
+  CNIC No .Not Available .FED: GALLANT SUMMIT                    Amount: 2371                    Tenant CNIC/NTN/STRN:
+  Account No. 0400003655944                                      Date: 19-Nov-2026              Consumer No. LA694655  Meter No. SAL00931
+                                                    Payment ID: 736002408445
+     Customer Care Centre Gulshan-e-Iqbal
+
+
+    Rs. 2,371                               Rs. -0.93       25th Nov 2026                    118 units =
+
+  Till 26-Nov-26-28-Nov-26    Rs.2,470                                                                                                                                                                       Till 25-Nov-2026             Rs.196.77
+ After 28-Nov-26               Rs.2,568                                                                                                                                                                    Till 26-Nov-26-28-Nov-26          Rs.98.39                     Rs.2,371.42          Rs. -0.93
+
+
+
+
+
+                               Previous Reading   Current Reading        Units (KWh)        MDI (KW)                        Reading Date: 06-Nov-26 | No.of Month(s): 1
+   Energy                           20430           20548             118                                                Bill Charge Mode: NORM | Installation Date: 09-Jun-2001
+
+
+                                                                                                                                 Units        Rate          Amount
+                                                                                                                           Fixed Charges                                        1       300.0000                 300.00
+                                                                                                                               Variable Upto 100 Units (Protected)                     100        10.5400                1,054.00
+                                                                                                                               Variable Upto 200 Units (Protected)                      18        13.0100                 234.18
+                                                                                                             Uniform Quarterly Adjustment                         118         0.5194                   61.29
+                                                                                                 FCA :Sep-26                                       113         2.3673                 267.50
+                                                                                                                                Additional Surcharge (PHL)                           118         0.4300                   50.74
+                                                                                                                                         Electricity Charges                                                                      1,967.71
+                                                                                                                                                 Electricity Duty                                                                               25.02
+ 2025                                           2026                 Sales Tax u/s 3(1)*                                                                        358.69
+                                                                                  MUCT (KMC)                                                                                20.00
+                                                                                                         Taxes and Duties                                                                       403.71
+                                                                                                                                         Electricity Charges for current month                                                      2,371.42
+        126    93    84    81    78    92       116       135       139       123       113       130       118                OpeningPrevious BalanceDues                                                                                  -0.93-0.93
+                                                                                                      Remaining Dues                                                                                -0.93
+                                                                                                                        Current Bill Amount                                                                          2,371.42
+                                                                                                 Amount Payable within Due Date                                                            2,371
+                                                                                                                         Late Payment Surcharge (5%)                                                                 98.39
+                                                                                                                         Late Payment Surcharge (10%)                                                              196.77
+  MM / YY           Billed Amount         Pay-Date              Payment          Amount Payable from 26-Nov-26 - 28-Nov-26 with 5% LPS                                     2,470
+                                                                                                 Amount Payable after 28-Nov-26 with 10% LPS                                               2,568
+    10/26                 2,414.98         11-Oct-26                 2415.00
+    09/26                 2,036.66         14-Sep-26                 2037.00
+    08/26                 1,886.90        17-Aug-26                 1887.00
+
+
+
+
+
+FCA of XWDISCOs  is also being charged to KE consumers as part of Uniform
+FCA starting from the month of Jun 25
+
+
+
+
+
+                                                                     ENERGY CHARGES
+ 82.98 %                                                    1,967.71
+
+ 17.02 %                                                           TAXES AND DUTIES
+                                                              403.71
+
+
+
+
+                        M/S OLYMPIC TOWERS  .
+                                                          736002408445                                      25-Nov-2026
+                                 0400003655944                                                                                                              26-Nov-26-28-Nov-26                  After 28-Nov-26
+                                      30255255   2,371                                2,470                      2,568
+
+Customer Care Centre Gulshan-e-Iqbal
+Civic center, KESC wing, Block- 14 , Gulshan-e-Iqbal.
+
+customer.care@ke.com.pk
+www.ke.com.pk
+
+
+                                             Billing Details
+
+                                                                        Account Number     Invoice Number   Issue Date
+
+                                                                   0400003655944     736002408445   11-Nov-2026
+
+                                                                              Image captured by: KE Meter Inspector/Meter Reader.

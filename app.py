@@ -15,7 +15,7 @@ st.set_page_config(
     layout="centered",
     initial_sidebar_state="auto",
 )
-ui.apply_theme()
+ui.apply_theme(st.session_state.get("app_theme") or "Auto")
 store.init_db()
 
 # Shows the login page (and stops) until the user is authenticated, then draws the
@@ -70,9 +70,7 @@ def ask_suggestion(text: str) -> None:
 
 @st.dialog("Rename chat")
 def rename_dialog(chat_id: str, current: str) -> None:
-    new_name = st.text_input(
-        "Chat name", value=current, max_chars=store.MAX_TITLE_CHARS
-    )
+    new_name = st.text_input("Chat name", value=current, max_chars=store.MAX_TITLE_CHARS)
     cancel, save = st.columns(2)
     if cancel.button("Cancel", use_container_width=True):
         st.rerun()
@@ -117,6 +115,7 @@ def render_sidebar(chats: list[dict], active_id: str | None) -> None:
         st.button(
             "New chat",
             icon=":material/edit_square:",
+            type="primary",
             use_container_width=True,
             key="app_new_chat",
             on_click=open_chat,
@@ -127,17 +126,13 @@ def render_sidebar(chats: list[dict], active_id: str | None) -> None:
             st.html('<div class="app-empty">Your chats will appear here.</div>')
             return
 
-        query = (
-            st.text_input(
-                "Search chats",
-                key="app_search",
-                placeholder="Search chats",
-                icon=":material/search:",
-                label_visibility="collapsed",
-            )
-            .strip()
-            .lower()
-        )
+        query = st.text_input(
+            "Search chats",
+            key="app_search",
+            placeholder="Search chats",
+            icon=":material/search:",
+            label_visibility="collapsed",
+        ).strip().lower()
         shown = [c for c in chats if query in c["title"].lower()] if query else chats
         if not shown:
             st.html('<div class="app-empty">No chats match your search.</div>')
@@ -163,9 +158,7 @@ def render_sidebar(chats: list[dict], active_id: str | None) -> None:
                     on_click=open_chat,
                     args=(chat_id,),
                 )
-                with menu_col.popover(
-                    ":material/more_horiz:", use_container_width=True
-                ):
+                with menu_col.popover(":material/more_horiz:", use_container_width=True):
                     if st.button(
                         "Rename",
                         icon=":material/edit:",
@@ -187,13 +180,13 @@ def render_sidebar(chats: list[dict], active_id: str | None) -> None:
 # ------------------------------------------------------------------ new chat screen
 def _bill_label(bill: dict) -> str:
     uploaded = datetime.fromisoformat(bill["uploaded_at"]).strftime("%d %b %Y")
-    return f"{bill['filename']}  ·  {uploaded}"
+    return f'{bill["filename"]}  ·  {uploaded}'
 
 
 def render_upload_card() -> None:
     n = st.session_state.setdefault("app_uploader_n", 0)
     with st.container(border=True):
-        st.html(ui.card_title("Upload a new bill", "PDF, PNG or JPG, up to 10 MB."))
+        st.html(ui.card_title("Upload a bill", "PDF, PNG or JPG, up to 10 MB."))
         uploaded = st.file_uploader(
             "Upload a bill",
             type=["pdf", "png", "jpg", "jpeg"],
@@ -203,16 +196,12 @@ def render_upload_card() -> None:
         if uploaded is None:
             return
         if st.session_state.get("app_bad_upload") == uploaded.file_id:
-            st.error(
-                st.session_state.get("app_upload_error", "Could not read this file.")
-            )
+            st.error(st.session_state.get("app_upload_error", "Could not read this file."))
             return
 
         with st.spinner("Reading your bill. This can take a minute..."):
             try:
-                bill_id, is_new = store.add_bill(
-                    user_id, uploaded.name, uploaded.getvalue()
-                )
+                bill_id, is_new = store.add_bill(user_id, uploaded.name, uploaded.getvalue())
             except Exception as e:
                 st.session_state["app_bad_upload"] = uploaded.file_id
                 st.session_state["app_upload_error"] = f"Could not read this file: {e}"
@@ -220,9 +209,7 @@ def render_upload_card() -> None:
         start_chat(bill_id)
         st.session_state["app_uploader_n"] = n + 1  # empties the uploader
         st.session_state["app_flash"] = (
-            "Bill saved."
-            if is_new
-            else "You already uploaded this bill. Loaded from cache."
+            "Bill saved." if is_new else "You already uploaded this bill. Loaded from cache."
         )
         st.rerun()
 
@@ -230,11 +217,7 @@ def render_upload_card() -> None:
 def render_saved_bills_card(bills: list[dict]) -> None:
     labels = {b["bill_id"]: _bill_label(b) for b in bills}
     with st.container(border=True):
-        st.html(
-            ui.card_title(
-                "Use a saved bill", "Start a fresh chat about a bill you added."
-            )
-        )
+        st.html(ui.card_title("Use a saved bill", "Start a fresh chat about a bill you already added."))
         choice = st.selectbox(
             "Saved bills",
             list(labels),
@@ -252,21 +235,12 @@ def render_saved_bills_card(bills: list[dict]) -> None:
             args=(choice,),
         )
         chosen = next(b for b in bills if b["bill_id"] == choice)
-        with delete_col.popover(
-            ":material/delete:", use_container_width=True, help="Delete bill"
-        ):
+        with delete_col.popover(":material/delete:", use_container_width=True, help="Delete bill"):
             st.write(f"Delete **{chosen['filename']}**?")
             n_chats = chosen["chat_count"]
             if n_chats:
-                st.caption(
-                    f"This also deletes {n_chats} chat{'s' if n_chats != 1 else ''} about it."
-                )
-            if st.button(
-                "Delete bill",
-                type="primary",
-                use_container_width=True,
-                key="app_del_bill",
-            ):
+                st.caption(f"This also deletes {n_chats} chat{'s' if n_chats != 1 else ''} about it.")
+            if st.button("Delete bill", type="primary", use_container_width=True, key="app_del_bill"):
                 forget_chats(user_id, store.delete_bill(user_id, choice))
                 get_bill.clear()
                 st.session_state.pop("app_bill_choice", None)
@@ -275,21 +249,19 @@ def render_saved_bills_card(bills: list[dict]) -> None:
 
 
 def render_new_chat() -> None:
+    first_name = (st.session_state.get("name") or "there").split()[0]
     st.html(
-        ui.hero(
-            "How can I help with your bill?",
+        ui.home_hero(
+            first_name,
+            "What would you like to know about your bill?",
             "Upload a K-Electric bill, then ask in English or Roman Urdu.",
         )
     )
+    render_upload_card()
     bills = store.list_bills(user_id)
     if bills:
-        left, right = st.columns(2)
-        with left:
-            render_upload_card()
-        with right:
-            render_saved_bills_card(bills)
-    else:
-        render_upload_card()
+        render_saved_bills_card(bills)
+    st.html(ui.examples("Questions you can ask", [text for text, _ in SUGGESTIONS]))
 
 
 # ------------------------------------------------------------------ chat screen
@@ -299,7 +271,7 @@ def _avatar(role: str) -> str:
 
 def render_chat(chat: dict) -> None:
     chat_id = chat["chat_id"]
-    st.html(ui.page_header(chat["title"], f"Bill: {chat['filename']}"))
+    st.html(ui.page_header(chat["title"], chat["filename"]))
 
     messages = store.get_messages(user_id, chat_id)
     pending = st.session_state.pop("app_pending_q", None)

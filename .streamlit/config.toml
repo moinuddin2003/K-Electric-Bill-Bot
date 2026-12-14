@@ -4,25 +4,31 @@ toolbarMode = "minimal"          # no "Deploy" button for end users
 [server]
 runOnSave = false
 maxUploadSize = 10              # MB, matches MAX_PDF_BYTES in bill_store.py
+enableStaticServing = true      # serves ./static (the bundled font)
 
 [browser]
 gatherUsageStats = false
 
 [theme]
 baseFontSize = 15
-font = "sans-serif"
+font = "Plus Jakarta Sans"       # bundled in static/fonts, so it works offline
 baseRadius = "large"             # rounded buttons and inputs
 
+[[theme.fontFaces]]
+family = "Plus Jakarta Sans"
+url = "app/static/fonts/PlusJakartaSans.woff2"
+weight = "200 800"
+
 [theme.light]
-primaryColor = "#2F6FED"
+primaryColor = "#0A7C78"
 backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#F4F5F7"
-textColor = "#1B1F2A"
-borderColor = "#E3E6EB"
+secondaryBackgroundColor = "#F4F6F8"
+textColor = "#12233B"
+borderColor = "#E1E6EC"
 
 [theme.dark]
-primaryColor = "#6EA0FF"
-backgroundColor = "#14171F"
-secondaryBackgroundColor = "#1D212B"
-textColor = "#ECEEF3"
-borderColor = "#2C313D"
+primaryColor = "#43C6B9"
+backgroundColor = "#0B131D"
+secondaryBackgroundColor = "#121E2C"
+textColor = "#E7EEF6"
+borderColor = "#223245"

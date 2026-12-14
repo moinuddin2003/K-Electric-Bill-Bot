@@ -1,6 +1,6 @@
 # K-Electric Bill Bot
 
-A multi-user chatbot that answers questions about a customer's K-Electric electricity bill. Users sign in, upload a bill as a PDF, and chat about it in English or Roman Urdu. Every account has its own private bills and chat history.
+A multi-user chatbot that answers questions about a customer's K-Electric electricity bill. Users sign in, upload a bill as a PDF, and chat about it in English. Every account has its own private bills and chat history.
 
 ## Contents
 
@@ -28,7 +28,6 @@ A multi-user chatbot that answers questions about a customer's K-Electric electr
 - **Clean interface.** Centered layout, light and dark themes, mobile-friendly sidebar, and an account menu at the top right that holds the name and Log out.
 - **Accurate answers.** The full bill is given to the model, and the instructions require values to be reported exactly as printed.
 - **Bill-term explanations** (FCA, MUCT, LPS and others) from a separate knowledge base, kept apart from customer data.
-- **English and Roman Urdu** replies, matching the language of the question.
 - **Automated tests** for per-user isolation, login, the screens, and what is sent to the model. They run offline and need no API key.
 
 ## How it works

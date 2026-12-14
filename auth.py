@@ -14,6 +14,7 @@ from pathlib import Path
 import streamlit as st
 import streamlit_authenticator as stauth
 import yaml
+from streamlit_authenticator.utilities import exceptions as st_exceptions
 
 import bill_store as store
 import ui
@@ -63,37 +64,38 @@ def require_login() -> str:
 
     if not st.session_state.get("authentication_status"):
         ui.hide_sidebar()
-        st.html(
-            ui.hero(
-                "K-Electric Bill Bot",
-                "Upload your bill and ask questions about it in English or Roman Urdu.",
-            )
-        )
         with st.container(key="app_login"):
-            tab_login, tab_register = st.tabs(["Log in", "Create account"])
+            panel_col, form_col = st.columns([1.1, 1], gap="large")
+            panel_col.html(ui.login_panel())
+            with form_col:
+                tab_login, tab_register = st.tabs(["Log in", "Create account"])
 
-            with tab_login:
-                authenticator.login(
-                    location="main",
-                    max_login_attempts=5,
-                    fields={"Form name": "Welcome back", "Login": "Log in"},
-                )
-                if st.session_state.get("authentication_status") is False:
-                    st.error("Username or password is incorrect.")
-
-            with tab_register:
-                try:
-                    email, username, _name = authenticator.register_user(
+                with tab_login:
+                    authenticator.login(
                         location="main",
-                        captcha=False,
-                        password_hint=False,
-                        key="register_user",
-                        fields={"Form name": "Create your account"},
+                        max_login_attempts=5,
+                        fields={"Form name": "Welcome back", "Login": "Log in"},
                     )
-                    if email:
-                        st.success("Account created. Open the Log in tab to sign in.")
-                except Exception as e:  # weak password, duplicate user...
-                    st.error(str(e))
+                    if st.session_state.get("authentication_status") is False:
+                        st.error("Username or password is incorrect.")
+
+                with tab_register:
+                    try:
+                        email, username, _name = authenticator.register_user(
+                            location="main",
+                            captcha=False,
+                            password_hint=False,
+                            key="register_user",
+                            fields={"Form name": "Create your account"},
+                        )
+                        if email:
+                            st.success(
+                                "Account created. Open the Log in tab to sign in."
+                            )
+                    except (
+                        st_exceptions.RegisterError
+                    ) as e:  # weak password, duplicate user...
+                        st.error(str(e))
 
         if st.session_state.get("authentication_status"):
             with st.spinner("Signing you in..."):
@@ -107,17 +109,27 @@ def require_login() -> str:
     display_name = st.session_state.get("name") or username
 
     # Account menu, pinned to the top-right corner (see .st-key-app_usermenu in ui.py)
-    with st.container(key="app_usermenu"):
-        with st.popover(display_name, icon=":material/account_circle:"):
-            st.markdown(f"**{display_name}**")
-            st.caption(f"@{username}")
-            authenticator.logout(
-                "Log out",
-                "main",
-                key="app_logout",
-                use_container_width=True,
-                callback=lambda _: _clear_app_state(),
-            )
+    with (
+        st.container(key="app_usermenu"),
+        st.popover(display_name, icon=":material/account_circle:"),
+    ):
+        st.markdown(f"**{display_name}**")
+        st.caption(f"@{username}")
+        st.segmented_control(
+            "Theme",
+            ["Auto", "Light", "Dark"],
+            default="Auto",
+            key="app_theme",
+            label_visibility="collapsed",
+            width="stretch",
+        )
+        authenticator.logout(
+            "Log out",
+            "main",
+            key="app_logout",
+            use_container_width=True,
+            callback=lambda _: _clear_app_state(),
+        )
     if not st.session_state.get("authentication_status"):
         _clear_app_state()
         with st.spinner("Logging out..."):
