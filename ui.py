@@ -7,7 +7,6 @@ bubbles, the login panel. Light and dark follow the browser's setting.
 The only decorative idea is the meter-dial mark (see dial()). It is the logo, the
 assistant's avatar colour scheme and the large faint shape on the login panel.
 """
-
 import math
 from html import escape
 from urllib.parse import quote
@@ -50,7 +49,7 @@ _DOC_SVG = (
 
 def _uri(svg: str) -> str:
     # st.html strips inline <svg>, but CSS images survive, so every picture is a CSS background.
-    return 'url("data:image/svg+xml;utf8,' + quote(svg) + '")'
+    return "url(\"data:image/svg+xml;utf8," + quote(svg) + "\")"
 
 
 _CSS = """
@@ -264,6 +263,7 @@ _HIDE_SIDEBAR = """
 """
 
 
+
 _LIGHT_VARS = (
     "--ink:#12233B; --muted:#5B6B7F; --teal:#0A7C78; --teal-strong:#08655F; --wash:#E6F3F1;"
     "--amber:#F4A62A; --line:#E1E6EC; --surface:#FFFFFF; --paper:#F4F6F8; --side:#EDF1F5;"
@@ -290,8 +290,17 @@ _FORCE = """
 [data-testid="stCaptionContainer"] { color: var(--muted); }
 [data-baseweb="input"], [data-baseweb="base-input"], [data-baseweb="input"] input,
 [data-baseweb="select"] > div, [data-baseweb="textarea"], textarea,
-[data-testid="stChatInput"] textarea { background: var(--paper) !important; color: var(--ink) !important; }
-[data-testid="stChatInput"] { background: var(--surface) !important; }
+[data-testid="stTextInputRootElement"] { background: var(--surface) !important; color: var(--ink) !important;
+    border-color: var(--line) !important; }
+[data-testid="stTextInputRootElement"] input { background: transparent !important; color: var(--ink) !important; }
+[data-testid="stChatInput"], [data-testid="stChatInput"] > div, [data-testid="stChatInput"] div[data-baseweb] {
+    background: var(--surface) !important; color: var(--ink) !important; }
+[data-testid="stChatInput"] { border-color: var(--line) !important; }
+[data-testid="stChatInput"] button, [data-testid="stTextInputRootElement"] svg { color: var(--muted) !important; }
+[data-testid="stChatInput"] textarea { background: transparent !important; color: var(--ink) !important; }
+input::placeholder, textarea::placeholder { color: var(--muted) !important; opacity: 1 !important; }
+[data-testid="stToast"], [data-testid="stToast"] > div, [data-testid="stToastContainer"] [role="alert"],
+[data-testid="stToast"] * { background: var(--surface) !important; color: var(--ink) !important; }
 [data-baseweb="popover"] > div, [data-baseweb="popover"] [data-testid="stPopoverBody"],
 [data-baseweb="menu"], [data-baseweb="menu"] li, [role="dialog"], [role="dialog"] > div,
 [data-testid="stDialog"] > div > div { background: var(--surface) !important; color: var(--ink) !important; }
@@ -321,7 +330,6 @@ button[data-variant="segmented_control"][aria-checked="true"] span { background:
 </style>
 """
 
-
 def apply_theme(mode: str = "Auto") -> None:
     css = (
         _CSS.replace("/*DIAL_TILE*/", _uri(_dial_svg(True)))
@@ -342,7 +350,7 @@ def hide_sidebar() -> None:
 def brand() -> str:
     return (
         '<div class="app-brand"><span class="app-dial"></span>'
-        "<div>KE Bill Bot<small>Your bill, explained</small></div></div>"
+        '<div>KE Bill Bot<small>Your bill, explained</small></div></div>'
     )
 
 

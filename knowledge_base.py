@@ -1,8 +1,4 @@
-"""Shared knowledge-base connection (read-only, no indexing here).
-
-Building the vector index is done separately by index_knowledge.py.
-Creating this object does NOT read the file or call the embedder.
-"""
+"""Connect to the K-Electric knowledge base."""
 
 from pathlib import Path
 
@@ -30,7 +26,6 @@ def get_knowledge() -> Knowledge:
 
 
 def load_knowledge() -> Knowledge:
-    """For the app: same connection, plus a check that indexing was already done."""
     knowledge = get_knowledge()
     vector_db = knowledge.vector_db
     if hasattr(vector_db, "exists") and not vector_db.exists():

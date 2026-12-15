@@ -1,23 +1,4 @@
-"""Per-user storage for bills, chats and chat messages.
-
-Layout on disk:
-    data/bills.db                               -> bills, chats, messages (SQLite)
-    data/users/<user_id>/pdfs/<bill_id>.<pdf|png|jpg>  -> original upload
-    data/users/<user_id>/bills/<bill_id>.md     -> extracted markdown (the "cache")
-
-Model:
-    user  1 --- *  bill   (one uploaded PDF or image)
-    bill  1 --- *  chat   (a conversation about that bill)
-    chat  1 --- *  message
-
-bill_id is the first 12 chars of the PDF's SHA-256, so uploading the same PDF
-again (by the same user) skips OCR and reuses the cached markdown.
-
-Isolation rules (enforced here, not in the UI):
-  * user_id, bill_id and chat_id are validated before they touch a SQL query or a path.
-  * Every query is filtered by user_id.
-  * Files are always read/written under data/users/<user_id>/ only.
-"""
+"""Extract and store bills, chats and messages for each user."""
 
 import hashlib
 import re
@@ -29,11 +10,12 @@ import pymupdf
 import time
 import logging
 
-logger = logging.getLogger(__name__)
 from contextlib import contextmanager
 from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
@@ -42,6 +24,7 @@ USERS_DIR = DATA_DIR / "users"
 
 MAX_PDF_BYTES = 10 * 1024 * 1024  # 10 MB (applies to every upload type)
 MAX_UPLOAD_BYTES = MAX_PDF_BYTES
+EXTRACTION_MARKER = "<!-- extraction-version: 2 -->"
 
 # Accepted uploads, detected from the file's first bytes (not its name).
 ALLOWED_EXTENSIONS = ("pdf", "png", "jpg", "jpeg")
@@ -165,8 +148,7 @@ def init_db() -> None:
 def _migrate_old_messages(conn: sqlite3.Connection) -> None:
     """Turn messages saved per bill (old layout) into one chat per bill.
 
-    The new chat reuses the bill_id as its chat_id, so the agent's saved memory
-    (session id "<user>:<bill_id>") carries on seamlessly.
+    The new chat reuses the bill_id as its chat_id.
     """
     pairs = conn.execute(
         "SELECT DISTINCT user_id, bill_id FROM messages WHERE chat_id IS NULL"
@@ -243,16 +225,71 @@ def _get_docling():
     )
 
 
+@lru_cache(maxsize=1)
+def _get_ocr():
+    from rapidocr import RapidOCR
+    return RapidOCR()
+
+
+def _ocr_region(page, anchor):
+    import numpy as np
+    rect = pymupdf.Rect(anchor.x0 - 25, anchor.y0 - 65,
+                        anchor.x1 + 100, anchor.y1 + 25) & page.rect
+    pix = page.get_pixmap(matrix=pymupdf.Matrix(3, 3), clip=rect,
+                          colorspace=pymupdf.csRGB, alpha=False)
+    image = np.frombuffer(pix.samples, dtype=np.uint8).reshape(
+        pix.height, pix.width, 3)
+    result = _get_ocr()(image)
+    return "\n".join(result.txts or [])
+
+
+# Match date formats, not a particular customer's date.
+_DATE = re.compile(r"\b\d{1,2}(?:st|nd|rd|th)?[ -]+[A-Za-z]{3,9}[ -]+\d{2,4}\b", re.I)
+
+
+def _payment_evidence(page):
+    """Recover a visible PAID stamp only with its payment record."""
+    records = []
+    for anchor in page.search_for("Payment ID")[:4]:
+        lines = [line.strip() for line in _ocr_region(page, anchor).splitlines()]
+        if not any(line.upper() == "PAID" for line in lines):
+            continue
+        record = [line for line in lines if re.match(
+            r"^(PAID$|Amount\s*:|Date\s*:|Payment\s+ID\s*:)", line, re.I)]
+        if any(re.match(r"^Payment\s+ID\s*:\s*\d+", line, re.I) for line in record):
+            records.append("Payment record (OCR):\n" + "\n".join(record))
+    return records
+
+
+def _due_date_evidence(page, blocks):
+    """Recover the due date only when OCR sees its explicit label."""
+    for block in blocks:
+        for line in block.splitlines():
+            candidate = line.strip()
+            if not _DATE.fullmatch(candidate):
+                continue
+            dates = []
+            for anchor in page.search_for(candidate)[:2]:
+                crop = _ocr_region(page, anchor)
+                match = re.search(
+                    r"(?im)^\s*Due Date\s*:?\s*\n?\s*(" + _DATE.pattern + r")", crop)
+                if match:
+                    dates.append("Due Date (OCR): " + match.group(1))
+            if dates:
+                return dates
+    return []
+
+
 def extract_pdf_fast(file_path: str | Path) -> str:
-    """Extract embedded PDF text without OCR."""
-
+    """Read native PDF text and recover missing visual labels."""
     pages = []
-
     with pymupdf.open(str(file_path)) as doc:
         for page in doc:
-            text = page.get_text("text", sort=True)
-            pages.append(text)
-
+            blocks = [b[4].strip() for b in page.get_text("blocks", sort=True)
+                      if b[6] == 0]
+            evidence = _payment_evidence(page) + _due_date_evidence(page, blocks)
+            pages.append("\n\n".join(blocks) + "\n\n" +
+                         "\n\n".join(dict.fromkeys(evidence)))
     return "\n\n".join(pages)
 
 
@@ -275,7 +312,8 @@ def is_valid_bill_text(text: str) -> bool:
         "taxes and duties",
     ]
 
-    return all(field in normalized for field in required_fields)
+    return (all(field in normalized for field in required_fields)
+            and bool(re.search(r"(?im)^\s*Due Date(?: \(OCR\))?\s*:?\s*" + _DATE.pattern, text)))
 
 
 def pdf_to_markdown(file_path: str | Path) -> str:
@@ -284,16 +322,13 @@ def pdf_to_markdown(file_path: str | Path) -> str:
     file_path = Path(file_path)
     start = time.perf_counter()
 
+    text = ""
     # Fast path for digital PDFs
     if file_path.suffix.lower() == ".pdf":
         try:
             text = extract_pdf_fast(file_path)
 
             if is_valid_bill_text(text):
-                logger.warning(
-                    "PyMuPDF extraction completed in %.4f seconds",
-                    time.perf_counter() - start,
-                )
                 return text
 
             logger.warning("PDF validation failed. Falling back to Docling.")
@@ -317,10 +352,21 @@ def pdf_to_markdown(file_path: str | Path) -> str:
         time.perf_counter() - start,
     )
 
-    return markdown
+    return (text + "\n\n## Docling fallback\n\n" + markdown) if text else markdown
 
 
 # ---------------------------------------------------------------- bills
+def _save_extracted_bill(pdf_path: Path, md_path: Path) -> None:
+    """Extract once and replace the cached text only after success."""
+    markdown = pdf_to_markdown(pdf_path)
+    temp = md_path.with_name(md_path.name + "." + secrets.token_hex(6) + ".tmp")
+    try:
+        temp.write_text(EXTRACTION_MARKER + "\n" + markdown, encoding="utf-8")
+        temp.replace(md_path)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
 def add_bill(user_id: str, filename: str, pdf_bytes: bytes) -> tuple[str, bool]:
     """Store a bill (PDF, PNG or JPG) for a user. Returns (bill_id, is_new).
 
@@ -337,17 +383,22 @@ def add_bill(user_id: str, filename: str, pdf_bytes: bytes) -> tuple[str, bool]:
     bill_id = file_hash[:12]
 
     with _connect() as conn:
-        if _owns_bill(conn, user_id, bill_id):
-            return bill_id, False
+        existing = _owns_bill(conn, user_id, bill_id)
 
     pdf_dir, md_dir = _user_dirs(user_id)
     pdf_path = pdf_dir / f"{bill_id}.{ext}"
     md_path = md_dir / f"{bill_id}.md"
-    pdf_path.write_bytes(pdf_bytes)
+    if existing:
+        if md_path.exists() and md_path.read_text(encoding="utf-8").startswith(EXTRACTION_MARKER):
+            return bill_id, False
+        if not pdf_path.exists():
+            pdf_path.write_bytes(pdf_bytes)
+        _save_extracted_bill(pdf_path, md_path)
+        return bill_id, False
 
+    pdf_path.write_bytes(pdf_bytes)
     try:
-        markdown = pdf_to_markdown(pdf_path)
-        md_path.write_text(markdown, encoding="utf-8")
+        _save_extracted_bill(pdf_path, md_path)
     except Exception:
         pdf_path.unlink(missing_ok=True)
         md_path.unlink(missing_ok=True)
@@ -381,7 +432,7 @@ def read_bill_markdown(user_id: str, bill_id: str) -> str:
     with _connect() as conn:
         if not _owns_bill(conn, user_id, bill_id):
             raise KeyError("Bill not found for this user.")
-    return (USERS_DIR / user_id / "bills" / f"{bill_id}.md").read_text(encoding="utf-8")
+    return (USERS_DIR / user_id / "bills" / f"{bill_id}.md").read_text(encoding="utf-8").removeprefix(EXTRACTION_MARKER).lstrip()
 
 
 def _remove_bill_files(user_id: str, bill_id: str) -> None:

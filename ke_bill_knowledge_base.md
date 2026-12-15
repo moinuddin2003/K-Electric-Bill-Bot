@@ -1,22 +1,27 @@
 # K-Electric Bill Guide: Knowledge Base
 
-**Scope:** K-Electric residential-bill terminology and general explanations.
+**Scope:** K-Electric residential electricity bills, billing terminology, taxes, tariffs, adjustments and payment information.
 
-**Purpose:** Explain bill fields without mixing generic guidance with a customer's actual bill values.
+**Purpose:** Explain electricity bills without mixing general regulatory information with customer-specific bill values.
+
+**Official reference:** https://ke.com.pk/faqs/
 
 ---
 
-## Mandatory Answer Rules
+# Mandatory Answer Rules
 
-1. The customer's bill text (the bill document provided in the context) is the only source for customer-specific values.
+1. The customer's bill document provided in the context is the only source for customer-specific values.
 
 2. Customer-specific values include:
+   - Customer name
    - Account number
    - Consumer number
    - Contract number
    - Meter number
    - Invoice number
+   - Dispatch ID
    - Address
+   - CNIC
    - Issue date
    - Due date
    - Meter readings
@@ -31,24 +36,42 @@
    - Tariff
    - Customer type
    - Bill status
+   - Sanctioned load
+   - Connected load
+   - Connection load
+   - Security deposit
 
-3. Never use this guide to answer an exact customer-specific amount, date, reading, rate, account number, or payable amount.
+3. Never use general knowledge to determine an exact customer-specific value.
 
-4. Never use an example, sample bill, calculation example, or another customer's values as the user's bill value.
+4. Never use an example, sample bill, calculation example or another customer's values as the user's bill values.
 
 5. If the requested exact value is not present in the bill data, say:
 
    "The data is not provided in the current bill"
 
-6. Do not invent, estimate, recalculate, round, or alter printed bill values.
+6. Do not invent, estimate, round or alter printed bill values.
 
-7. For printed payable amounts, report the amount exactly as printed in the bill data.
+7. For printed payable amounts, report the amount exactly as printed.
 
-8. If the user asks a general definition, explain it from this guide. If the user asks about their own bill, use the bill data.
+8. If the user asks for a general definition, explain it using this knowledge base. If the user asks about their own bill, use their bill data.
 
-9. "If a question about the bill cannot be resolved from the bill data, advise the user to contact KE at 118.",
+9. If a billing question cannot be resolved from the available information, advise the customer to contact KE at 118.
 
-10. Report each value under the label printed on the bill. Do not move a value from one label to another (for example, do not treat a Consumer Type as a Tariff).
+10. Report each value under its corresponding printed label.
+
+11. Do not confuse Tariff with Consumer Type.
+
+12. Do not apply general regulatory rates to calculate or replace customer-specific printed amounts.
+
+13. Do not assume that a customer qualifies for a particular tariff, subsidy, exemption or tax benefit.
+
+14. If multiple entries have the same charge description, report each entry separately.
+
+15. If a value cannot be reliably associated with its printed label, treat it as unavailable.
+
+16. Do not present historical regulatory information as current without verification.
+
+17. Clearly distinguish general explanations from information extracted from the customer's bill.
 
 ---
 
@@ -56,41 +79,73 @@
 
 ## A1. Customer Information
 
-This section may contain customer name, premises address, account number, consumer number, contract number, tariff, consumer type, sanctioned load, connected load, and connection load.
+This section may contain:
+
+- Customer name
+- Premises address
+- Account number
+- Consumer number
+- Contract number
+- Tariff
+- Consumer type
+- Sanctioned load
+- Connected load
+- Connection load
+- Security deposit
+- Dispatch ID
+- CNIC
 
 For exact customer information, always use the bill data.
 
-Tariff and Consumer Type are separate printed fields. Report each exactly as printed under its own label. Do not explain what a tariff code or consumer-type code means unless that meaning is explicitly written in the bill data or this guide.
+Tariff and Consumer Type are separate printed fields.
+
+Report each exactly as printed under its own label.
+
+Do not expand tariff codes or consumer-type codes unless their meanings are explicitly available in the bill data or verified knowledge base.
 
 ## A2. Amount Due
 
 Amount Due is the amount shown as payable on the bill.
 
-Always report the exact printed amount from the bill data. Do not calculate a replacement amount.
+Always report the exact printed amount.
+
+Do not calculate a replacement amount.
 
 ## A3. Current Month Charges
 
 Current month charges represent charges for the current billing period.
 
-For the exact amount, use the field printed in the bill data, such as:
+The bill may contain fields such as:
 
-- `Total Electricity Charges for Current Month`
-- `Electricity Charges for Current Month`
-- `Current Bill Amount`
+- Total Electricity Charges for Current Month
+- Electricity Charges for Current Month
+- Current Bill Amount
 
-## A4. Previous Dues, Opening Balance, and Remaining Dues
+Use the corresponding printed field.
 
-Previous Dues represent balance carried from earlier bills.
+Do not treat differently labelled amounts as interchangeable.
 
-The bill may also print Opening Balance, Payments / Adjustments, and Remaining Dues. Report each one under its own printed label.
+## A4. Previous Dues, Opening Balance and Remaining Dues
 
-If the bill shows a negative value, report the printed value exactly. Do not assume how KE will adjust that balance.
+Previous Dues represent a balance carried forward from earlier bills.
+
+The bill may also contain:
+
+- Opening Balance
+- Payments / Adjustments
+- Remaining Dues
+
+Report each amount under its own printed label.
+
+If a value is negative, report it exactly as printed.
+
+Do not assume how KE will adjust a negative balance.
 
 ## A5. Due Date
 
-Due Date is the last payment date printed on the customer's bill before the applicable late-payment period.
+Due Date is the payment deadline printed on the customer's bill before the applicable late-payment period.
 
-For the customer's exact deadline, always read the due date from the bill data.
+For the exact deadline, always use the bill data.
 
 ## A6. Meter Reading and Usage
 
@@ -105,23 +160,25 @@ The bill may contain:
 - Bill Charge Mode
 - Installation Date
 
-Units consumed can be explained as:
+Always prioritize the printed Units Consumed field.
 
-```text
-Units Consumed = Current Reading - Previous Reading
-```
+If the customer explicitly requests the difference between meter readings, and both readings are available, calculate:
 
-Only perform this calculation if both readings are present in the bill data and the user asks for the calculation.
+    Reading Difference = Current Reading - Previous Reading
+
+Clearly identify this as a calculated reading difference rather than a replacement for the printed billed units.
+
+Do not assume that the reading difference always equals billed consumption.
 
 ## A7. Bill Charge Mode
 
 Bill Charge Mode describes the billing mode printed on the bill.
 
-Do not expand an abbreviation unless that meaning is explicitly available in the provided bill data or this guide.
+Do not expand an abbreviation unless its meaning is explicitly available in the bill data or verified knowledge base.
 
-## A8. Charges, Taxes, and Duties
+## A8. Charges, Taxes and Duties
 
-A bill may contain charges such as:
+A bill may contain:
 
 - Fixed Charges
 - Variable Charges
@@ -133,9 +190,16 @@ A bill may contain charges such as:
 - MUCT
 - Other taxes or duties
 
-The bill also prints subtotal rows such as `Electricity Charges` and `Taxes and Duties`. These are totals of the rows above them. Report them under their own labels and do not merge them with other rows.
+The bill may also contain subtotal rows such as:
 
-Always use the exact units, rates, and amounts printed in the bill data. Do not apply old, assumed, or example rates.
+- Electricity Charges
+- Taxes and Duties
+
+Report each subtotal under its own printed label.
+
+Always use the exact units, rates and amounts printed in the bill data.
+
+Do not apply historical, assumed or example rates.
 
 ---
 
@@ -145,13 +209,13 @@ Always use the exact units, rates, and amounts printed in the bill data. Do not 
 
 This is the amount printed for payment on or before the Due Date.
 
-Use `Amount Payable within Due Date` from the bill data exactly as printed.
+Use the Amount Payable within Due Date field exactly as printed.
 
-## B2. Late Payment Surcharge
+## B2. Late Payment Surcharge (LPS)
 
-A bill may show separate payable amounts for payment after the due date.
+Late Payment Surcharge is associated with payment after the due date.
 
-The bill data may include:
+The bill may contain:
 
 - Late Payment Surcharge (5%)
 - Amount Payable with 5% LPS
@@ -160,90 +224,549 @@ The bill data may include:
 - Amount Payable with 10% LPS
 - 10% LPS After Date
 
-For all of these, use the exact values and dates from the bill data.
+Use the exact values and dates from the bill data.
 
-The bill may also print an Amount Payable Summary table listing the payable amount for each period. Use it only to quote what is printed.
+The Amount Payable Summary may list different payable amounts for different payment periods.
 
-## B3. Payment Question Answer Format
+Use this table to report the printed amounts.
 
-When a user asks:
+## B3. General LPS Rules
 
-> "When is the last date to pay?"
+KE's FAQ identifies an LPS structure effective from 1 October 2024 under SRO 1035.
 
-Answer in this order:
-0. If the bill data shows the bill is already paid, say so first, before the due date details.
-1. State the exact Due Date from the bill data.
-2. State the amount payable within the due date, if available.
-3. State the 5% LPS period and payable amount, if available.
-4. State the 10% LPS rule/amount only if it is printed in the bill data.
+| Payment timing | LPS |
+|---|---|
+| Within due date | No LPS |
+| First three days following due date | 5% |
+| Fourth day onward | 10% |
 
-Do not use a date or amount from this guide.
+The surcharge calculation excludes taxes and duties.
+
+These are general regulatory rules.
+
+For customer-specific payable amounts and deadlines, use the printed bill data.
+
+Source: https://ke.com.pk/faqs/
+
+## B4. Payment Question Answer Format
+
+When a customer asks about the last date to pay:
+
+1. If payment of the current bill is explicitly confirmed, mention the paid status first.
+2. State the printed Due Date.
+3. State the amount payable within the due date, if available.
+4. State the printed 5% LPS period and payable amount, if available.
+5. State the printed 10% LPS period and payable amount, if available.
+
+Do not derive missing customer-specific dates or payable amounts from general LPS rules.
+
+## B5. Avoiding Late Payment Surcharge
+
+Customers can avoid LPS by making full payment on or before the due date.
+
+Source: https://ke.com.pk/faqs/
 
 ---
 
 # Part C: Payment History and Payment Record
 
-Payment History may show:
+## C1. Payment History
+
+Payment History may contain:
 
 - Billing month
 - Billed amount
 - Payment date
 - Payment amount
 
-Always quote the exact row or rows from the bill data.
+Always quote the relevant printed row or rows.
 
-If the bill data shows a paid status (a PAID stamp, "Status: PAID", or a
-Payment Record section), tell the user clearly that the bill is already paid.
-Then state the amount paid and the payment date exactly as printed.
+Do not combine values from different billing months.
+
+## C2. Payment Record
+
+A Payment Record may contain payment information.
+
+Use the exact printed payment amount and payment date.
+
+Do not assume that the existence of a Payment Record confirms payment of the current bill.
+
+## C3. Paid Status
+
+Report the current bill as paid only when the bill data explicitly confirms payment of the current invoice or billing period.
+
+Evidence may include:
+
+- PAID stamp associated with the current bill
+- Explicit paid status
+- Payment information explicitly associated with the current invoice
+
+Do not treat a previous month's payment as payment of the current bill.
+
+If the current payment status cannot be determined, say:
+
+"The payment status is not provided in the current bill."
 
 ---
 
-# Part D: Common Questions
+# Part D: Common Billing Questions
 
 ## D1. Why Is My Bill High?
 
-Check the bill data for:
+Check the available bill data for:
 
 1. Units consumed
-2. Current versus previous meter reading
+2. Current and previous meter readings
 3. Number of billing months
 4. Bill Charge Mode
-5. Adjustments
-6. FCA
-7. Taxes and duties
-8. Previous dues
-9. Late Payment Surcharge
+5. Fixed Charges
+6. Variable Charges
+7. Adjustments
+8. FCA
+9. Taxes and duties
+10. Previous dues
+11. Late Payment Surcharge
 
-If the bill does not contain enough information to explain the increase, say that the exact reason is not available in the provided bill data.
+Explain the charges that are actually present.
 
-## D2. What Is FCA?
+Do not claim that a particular charge caused an increase unless supported by the available data.
 
-FCA means Fuel Charge Adjustment.
+If sufficient information is unavailable, explain that the exact reason cannot be determined from the current bill.
 
-If an FCA line is printed on the bill, report its exact description, units, rate, and amount from the bill data. Do not explain why the units differ unless the bill data says so.
+## D2. Why Is My Bill Negative?
 
-## D3. What Is MUCT?
+Report the negative amount and its corresponding printed label.
 
-MUCT means Municipal Utility Charges and Taxes.
+Do not automatically interpret a negative amount as:
 
-MUCT is a charge line that may appear in the taxes and duties section.
+- A refund
+- An advance payment
+- A paid bill
+- An overpayment
+- A credit for the next month
 
-For the customer's exact MUCT amount, use the bill data.
+Explain the reason only when supported by the bill data.
 
-## D4. How Can I Contact KE?
+## D3. Why Are My Units Different From the Meter Reading Difference?
 
-If the issue cannot be answered from the provided bill data, advise the customer to contact KE at 118.
+Report the printed readings and Units Consumed separately.
+
+Do not invent an explanation for the difference.
+
+If the bill does not explain the difference, advise the customer to contact KE at 118.
 
 ---
 
-# Part E: Data Limitations
+# Part E: Tariff and Fixed Charges
 
-1. Do not infer a missing contract number, dispatch ID, security deposit, tariff meaning, or customer-category meaning.
+## E1. Tariff
 
-2. Do not assume that a rate, slab, surcharge, or tax applies if it is not printed in the bill data.
+Tariff is a field printed on the customer's bill.
 
-3. Do not use example values from any guide as customer values.
+Always report the printed tariff code.
 
-4. If a field is printed as "Not Available" on the bill (for example CNIC), say that it is not available in the bill data. Do not guess.
+Do not infer a tariff code's meaning from another field.
 
-5. This guide is for general explanation. The bill data is the source of truth for the user's own bill.
+## E2. Consumer Type
+
+Consumer Type identifies the consumer type recorded on the bill.
+
+Report the exact printed value.
+
+Do not use Consumer Type as a substitute for Tariff.
+
+## E3. Revision of Schedule of Tariff (SOT)
+
+Reference: SRO 279(I)/2026, dated 12 February 2026.
+
+The residential fixed-charge structure was revised from a connection-based monthly charge to a load-based monthly charge.
+
+Source: https://ke.com.pk/faqs/
+
+## E4. Fixed Charges
+
+Fixed Charges relate to connection availability and electricity infrastructure.
+
+Under the February 2026 revision, the applicable residential calculation depends on the billing category.
+
+Do not calculate a customer's Fixed Charges when a printed amount is available.
+
+## E5. Residential Non-TOU Fixed Charges
+
+Under the February 2026 revision, Non-Time of Use residential Fixed Charges are based on sanctioned load and the applicable consumption category.
+
+Use the printed Fixed Charges for customer-specific answers.
+
+## E6. Residential TOU Fixed Charges
+
+TOU stands for Time of Use.
+
+Under the February 2026 revision, the applicable load for residential TOU Fixed Charges is the greater of:
+
+- 50% of sanctioned load
+- MDI
+
+Do not independently calculate or replace the customer's printed Fixed Charges.
+
+## E7. Lifeline Consumers
+
+The February 2026 FAQ identifies lifeline residential consumers as exempt from Fixed Charges.
+
+Do not determine a customer's lifeline eligibility independently.
+
+## E8. Variable Charges
+
+Variable Charges are associated with electricity consumption.
+
+For exact units, rates and amounts, use the bill data.
+
+## E9. Protected and Unprotected Consumers
+
+These are residential tariff classifications.
+
+Do not classify a customer using only their current month's electricity consumption.
+
+Use the classification explicitly available in the bill data.
+
+## E10. Peak and Off-Peak Charges
+
+The bill may contain separate Peak and Off-Peak entries.
+
+Report the corresponding readings, units, rates and amounts separately.
+
+Do not assume peak-hour schedules or applicable rates.
+
+---
+
+# Part F: Fuel Charge Adjustment (FCA)
+
+## F1. What Is FCA?
+
+FCA stands for Fuel Charge Adjustment.
+
+NEPRA-approved FCA reconciles actual generation fuel costs with tariff reference costs.
+
+Source: https://ke.com.pk/faqs/
+
+## F2. Positive FCA
+
+A positive FCA represents an additional fuel-cost charge.
+
+Report the applicable month, units, rate and amount exactly as printed.
+
+## F3. Negative FCA
+
+A negative FCA represents a fuel-cost credit for eligible consumers.
+
+Report the negative amount exactly as printed.
+
+Do not confuse a negative FCA with a customer payment.
+
+## F4. Why Does FCA Appear for an Earlier Month?
+
+FCA is retrospective and can appear in a later billing period.
+
+Distinguish the FCA consumption month from the current billing month.
+
+## F5. Multiple FCA Entries
+
+If the bill contains multiple FCA entries, report each separately.
+
+For each entry, provide the following when available:
+
+- Description
+- Applicable month
+- Units
+- Rate
+- Amount
+
+Do not merge different FCA entries.
+
+## F6. FCA Units
+
+Always use the units printed against the relevant FCA entry.
+
+Do not substitute current-month consumption for FCA units.
+
+Do not explain differences in FCA units unless supported by the available data.
+
+## F7. FCA Eligibility
+
+FCA applicability depends on the relevant regulatory notification and consumer category.
+
+Do not independently determine whether a particular customer is eligible for an FCA charge or credit.
+
+---
+
+# Part G: Taxes, Duties and Surcharges
+
+## G1. General Sales Tax (GST)
+
+GST stands for General Sales Tax.
+
+KE's FAQ lists an 18% GST rate for residential and commercial bills.
+
+This is general regulatory information.
+
+Use the printed Sales Tax rate and amount for customer-specific answers.
+
+Source: https://ke.com.pk/faqs/#GST
+
+## G2. Advance Income Tax / Withholding Tax
+
+Reference: Section 235, Income Tax Ordinance, 2001.
+
+The residential rates listed by KE are:
+
+| Monthly bill | Active taxpayer | Inactive taxpayer |
+|---|---:|---:|
+| Below PKR 25,000 | 0% | 0% |
+| PKR 25,000 or above | 0% | 7.5% |
+
+Do not infer taxpayer status from the presence or absence of a tax charge.
+
+Do not calculate the customer's tax amount from this table.
+
+Source: https://ke.com.pk/faqs/
+
+## G3. Active Taxpayer
+
+Active taxpayer status is associated with the FBR Active Taxpayers List (ATL).
+
+Do not infer a customer's ATL status from their electricity bill.
+
+## G4. Incorrect Advance Income Tax
+
+Customers disputing Advance Income Tax may contact a KE Customer Care Centre or email:
+
+tariff.helpdesk@ke.com.pk
+
+Source: https://ke.com.pk/faqs/
+
+## G5. Municipal Utility Charges and Taxes (MUCT)
+
+MUCT stands for Municipal Utility Charges and Taxes.
+
+KMC imposes MUCT, while KE collects it.
+
+The collected amount is deposited with KMC.
+
+Reference: KMC Resolution No. 51, dated 11 June 2024.
+
+The FAQ identifies August 2024 as the commencement of the collection arrangement.
+
+Source: https://ke.com.pk/faqs/
+
+## G6. MUCT Purpose
+
+MUCT supports municipal services and infrastructure in Karachi.
+
+Do not describe MUCT as an electricity consumption charge.
+
+## G7. MUCT Applicability
+
+KE's FAQ identifies cantonment areas and locations outside Karachi's jurisdiction, including Hub, Uthal and Gharo, as excluded.
+
+Do not independently determine whether a customer's address qualifies for an exemption.
+
+## G8. MUCT Queries
+
+KMC helpline: 1339
+
+KMC website: https://kmc.gos.pk/
+
+For a correction to an incorrectly applied MUCT charge, customers may approach their KE Customer Care Centre with supporting documents.
+
+Source: https://ke.com.pk/faqs/
+
+## G9. Additional Surcharge (PHL)
+
+References:
+
+- SRO 293(I)/2023
+- SRO 408(I)/2023
+
+PHL is a nationwide government-imposed electricity surcharge.
+
+Use the printed surcharge description, rate and amount.
+
+Do not expand the abbreviation unless its full form is verified.
+
+Source: https://ke.com.pk/faqs/
+
+## G10. Electricity Duty
+
+Electricity Duty may appear in the Taxes and Duties section.
+
+Use the exact printed rate and amount.
+
+Do not assume a percentage or calculation method.
+
+## G11. Uniform Quarterly Adjustment
+
+Uniform Quarterly Adjustment may appear as a separate bill entry.
+
+Report its exact printed description, units, rate and amount.
+
+Do not assume the applicable quarterly period or adjustment rate.
+
+## G12. Taxes and Duties Subtotal
+
+If the bill contains a Taxes and Duties subtotal, report it separately from individual tax entries.
+
+Do not replace the printed subtotal with a calculated amount.
+
+---
+
+# Part H: Metering and Load Information
+
+## H1. Sanctioned Load
+
+Report the Sanctioned Load exactly as printed.
+
+Do not substitute Connected Load, Connection Load or MDI.
+
+## H2. Connected Load
+
+Report Connected Load exactly as printed.
+
+Do not assume that it is identical to Sanctioned Load.
+
+## H3. Connection Load
+
+Report Connection Load under its own printed label.
+
+Do not substitute another load-related field.
+
+## H4. Maximum Demand Indicator (MDI)
+
+MDI stands for Maximum Demand Indicator.
+
+MDI is referenced in KE's residential TOU Fixed Charges calculation.
+
+Use the exact printed MDI value.
+
+Do not confuse MDI with Units Consumed.
+
+Source: https://ke.com.pk/faqs/
+
+## H5. Meter Number
+
+Use the exact Meter Number printed on the bill.
+
+Do not confuse it with the Account Number, Consumer Number or Contract Number.
+
+## H6. Installation Date
+
+Use the exact Installation Date printed on the bill.
+
+Do not substitute the Reading Date, Issue Date or Due Date.
+
+## H7. Number of Months
+
+Report the exact Number of Months printed on the bill.
+
+Do not infer the billing duration from the bill issue date alone.
+
+---
+
+# Part I: Customer Services
+
+## I1. K-Electric Helpline
+
+KE helpline: 118
+
+Use this contact when a billing issue cannot be resolved from the available bill data.
+
+## I2. Tariff and Advance Income Tax Queries
+
+Email: tariff.helpdesk@ke.com.pk
+
+Customers may also approach a KE Customer Care Centre.
+
+## I3. Duplicate Bill
+
+KE identifies its website, KE Live application and SMS service at 8119 as duplicate-bill channels.
+
+## I4. Senior Citizens and Differently Abled Customers
+
+KE's FAQ identifies 118 as a channel for accessible billing services, including duplicate bills and residential installment requests.
+
+Source: https://ke.com.pk/faqs/
+
+---
+
+# Part J: Data Limitations
+
+1. Do not infer missing customer identifiers.
+
+2. Do not infer tariff or consumer-type code meanings.
+
+3. Do not assume a tax, rate, slab or surcharge applies when it is not printed in the bill.
+
+4. Do not use sample values as customer-specific values.
+
+5. If a field is printed as Not Available, report that it is unavailable.
+
+6. Do not associate a value with a field solely because of its position in extracted PDF text.
+
+7. Do not substitute one printed field for another.
+
+8. Do not assume a bill is unpaid merely because it contains a payable amount.
+
+9. Do not assume a bill is paid merely because it contains payment history.
+
+10. Do not infer a customer's taxpayer status, protected status, lifeline status or subsidy eligibility.
+
+11. Do not calculate a replacement for a printed payable amount.
+
+12. Do not use historical tariff information as current regulatory information without verification.
+
+13. If the general knowledge base and the customer's printed bill differ, report the printed bill value without altering it.
+
+14. If a discrepancy cannot be resolved, advise the customer to contact KE.
+
+15. The customer's bill remains the source of truth for customer-specific bill information.
+
+---
+
+# Part K: Official Sources
+
+## K1. K-Electric FAQs
+
+URL: https://ke.com.pk/faqs/
+
+Information type: General billing and regulatory guidance.
+
+Customer-specific information: No.
+
+Verification date: 15 December 2026.
+
+Verification method: Indexed official FAQ content.
+
+## K2. GST FAQ
+
+URL: https://ke.com.pk/faqs/#GST
+
+Information type: General Sales Tax guidance.
+
+Customer-specific information: No.
+
+## K3. Regulatory References
+
+Regulatory references identified in the official KE FAQ:
+
+- SRO 279(I)/2026
+- SRO 1035
+- SRO 293(I)/2023
+- SRO 408(I)/2023
+- Section 235 of the Income Tax Ordinance, 2001
+- KMC Resolution No. 51, dated 11 June 2024
+
+These references must not be used to override customer-specific printed bill values.
+
+Regulatory rates, eligibility conditions and billing policies are subject to revision.
+
+---
+
+# End of Knowledge Base
