@@ -1,14 +1,19 @@
+# Standard library
 import os
-from collections.abc import Iterator
+import re
+import logging
 from pathlib import Path
 
-from dotenv import load_dotenv
+# Third-party libraries
 from agno.agent import Agent
 from agno.db.sqlite import SqliteDb
 from agno.knowledge.knowledge import Knowledge
 from agno.models.groq import Groq
-import logging
+from dotenv import load_dotenv
+
+# Local modules
 import bill_store
+
 load_dotenv()
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -132,12 +137,19 @@ INSTRUCTIONS = [
     "Do not claim that a previous invoice is fully cleared "
     "unless the bill provides sufficient evidence.",
     "A negative remaining dues value must be reported with its original negative sign.",
-    # --- Bill summary ---
+    # --- Complete bill summary ---
     "When a complete bill summary is requested, organize "
     "available information into customer information, "
     "billing dates, meter readings, electricity charges, "
     "taxes and duties, balance information, payable amounts, "
     "payment status and payment history.",
+    "Include all available charge units, rates, amounts and complete payment history.",
+    "Use separate Markdown headings and tables for each "
+    "section. Never use HTML tags inside tables.",
+    "Never infer billing period start or end dates. "
+    "Report only explicitly printed dates and number of months.",
+    "Never add unsupported measurement units or change "
+    "the precision of printed values.",
     "Do not invent missing fields to complete a summary.",
     # --- Missing information ---
     "If a general explanation is not supported by the "
@@ -178,7 +190,7 @@ def build_agent(knowledge: Knowledge | None, bill_text: str) -> Agent:
     return Agent(
         id="ke-bill-assistant",
         model=Groq(
-            id="openai/gpt-oss-120b",
+            id="openai/gpt-oss-20b",
             api_key=os.getenv("GROQ_API_KEY"),
             temperature=0,
         ),
@@ -194,6 +206,7 @@ def build_agent(knowledge: Knowledge | None, bill_text: str) -> Agent:
         add_history_to_context=True,
         num_history_messages=2,
         read_tool_call_history=False,
+        debug_mode=1,
     )
 
 
