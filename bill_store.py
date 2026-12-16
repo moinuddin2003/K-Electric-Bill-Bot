@@ -24,7 +24,12 @@ USERS_DIR = DATA_DIR / "users"
 
 MAX_PDF_BYTES = 10 * 1024 * 1024  # 10 MB (applies to every upload type)
 MAX_UPLOAD_BYTES = MAX_PDF_BYTES
-EXTRACTION_MARKER = "<!-- extraction-version: 2 -->"
+EXTRACTION_MARKER = "<!-- extraction-version: 3 -->"
+LEGACY_EXTRACTION_MARKERS = (
+    "<!-- extraction-version: 2 -->",
+    "<!-- image-extraction-version: 1 -->",
+)
+MAX_IMAGE_PAGES = 2
 
 # Accepted uploads, detected from the file's first bytes (not its name).
 ALLOWED_EXTENSIONS = ("pdf", "png", "jpg", "jpeg")
@@ -210,22 +215,6 @@ def _owns_bill(conn: sqlite3.Connection, user_id: str, bill_id: str) -> bool:
 
 # ----------------------------------------------------------- extraction
 @lru_cache(maxsize=1)
-def _get_docling():
-    # Imported and created on first use only, so the OCR models load once.
-    from agno.tools.docling import DoclingTools
-
-    return DoclingTools(
-        pdf_enable_ocr=True,
-        pdf_ocr_engine="rapidocr",
-        pdf_ocr_lang=["en"],
-        pdf_force_full_page_ocr=False,
-        pdf_enable_table_structure=True,
-        pdf_enable_picture_description=False,
-        pdf_document_timeout=120.0,
-    )
-
-
-@lru_cache(maxsize=1)
 def _get_ocr():
     from rapidocr import RapidOCR
     return RapidOCR()
@@ -280,19 +269,6 @@ def _due_date_evidence(page, blocks):
     return []
 
 
-def extract_pdf_fast(file_path: str | Path) -> str:
-    """Read native PDF text and recover missing visual labels."""
-    pages = []
-    with pymupdf.open(str(file_path)) as doc:
-        for page in doc:
-            blocks = [b[4].strip() for b in page.get_text("blocks", sort=True)
-                      if b[6] == 0]
-            evidence = _payment_evidence(page) + _due_date_evidence(page, blocks)
-            pages.append("\n\n".join(blocks) + "\n\n" +
-                         "\n\n".join(dict.fromkeys(evidence)))
-    return "\n\n".join(pages)
-
-
 def is_valid_bill_text(text: str) -> bool:
     """Check whether essential bill fields are present."""
 
@@ -316,49 +292,171 @@ def is_valid_bill_text(text: str) -> bool:
             and bool(re.search(r"(?im)^\s*Due Date(?: \(OCR\))?\s*:?\s*" + _DATE.pattern, text)))
 
 
-def pdf_to_markdown(file_path: str | Path) -> str:
-    """Fast PDF extraction with Docling OCR fallback."""
+def _image_due_date(result) -> str:
+    """Link a Due Date label to a date immediately below it in the image."""
+    lines = [line.strip() for line in (result.txts or [])]
+    candidates = []
 
+    # Some images have the label and value in the same OCR line.
+    for line in lines:
+        match = re.fullmatch(r"Due Date\s*:?\s*(" + _DATE.pattern + r")", line, re.I)
+        if match:
+            candidates.append(match.group(1))
+
+    # Multi-column bills can have unrelated values between the label and
+    # date in OCR reading order. Use their actual positions instead.
+    if result.boxes is not None and len(result.boxes) == len(lines):
+        boxes = [pymupdf.Rect(float(box[:, 0].min()), float(box[:, 1].min()),
+                              float(box[:, 0].max()), float(box[:, 1].max()))
+                 for box in result.boxes]
+
+        for line, label in zip(lines, boxes):
+            if not re.fullmatch(r"Due Date\s*:?", line, re.I):
+                continue
+            dates = [
+                (box.y0 - label.y1, value)
+                for value, box in zip(lines, boxes)
+                if _DATE.fullmatch(value)
+                and 0 <= box.y0 - label.y1 <= 6 * label.height
+                and min(label.x1, box.x1) - max(label.x0, box.x0)
+                >= 0.5 * min(label.width, box.width)
+            ]
+            if dates:
+                candidates.append(min(dates)[1])
+
+    # Repeated header/slip dates must agree. Compare the date internally,
+    # but return the original OCR text without changing its format.
+    parsed = set()
+    for value in candidates:
+        normalized = re.sub(r"(?<=\d)(st|nd|rd|th)\b", "", value, flags=re.I)
+        normalized = " ".join(normalized.replace("-", " ").split())
+        for fmt in ("%d %b %Y", "%d %B %Y", "%d %b %y", "%d %B %y"):
+            try:
+                parsed.add(datetime.strptime(normalized, fmt).date())
+                break
+            except ValueError:
+                continue
+        else:
+            return ""
+
+    return candidates[0] if len(parsed) == 1 else ""
+
+
+def _image_text(result) -> str:
+    """Preserve OCR text and link the due date using its position."""
+    text = "\n".join(result.txts or [])
+    due_date = _image_due_date(result)
+    if due_date:
+        text += "\n\nDue Date (OCR): " + due_date
+    return text
+
+
+def extract_image_fast(file_path: str | Path) -> str:
+    """Read a PNG or JPEG directly with RapidOCR."""
+    return _image_text(_get_ocr()(str(file_path)))
+
+
+def is_valid_back_page(text: str) -> bool:
+    """Check the back page without requiring charges or a due date."""
+    normalized = " ".join(text.lower().split())
+    back_fields = ("billing details", "account number", "invoice number",
+                   "issue date", "image captured by")
+    return (
+        all(field in normalized for field in back_fields)
+        and not any(field in normalized for field in
+                    ("bill calculation", "amount due", "current bill amount"))
+    )
+
+
+def is_valid_image_text(text: str) -> bool:
+    """Check essential labels, not the accuracy of every OCR value."""
+    # Accept a split OCR word only when validating, not when reporting a value.
+    checked_text = re.sub(r"\bread\s+ing\b", "reading", text, flags=re.I)
+    return is_valid_back_page(text) or (
+        is_valid_bill_text(checked_text)
+        and bool(re.search(r"(?im)^Due Date \(OCR\):\s*" + _DATE.pattern, text))
+    )
+
+
+def extract_scanned_page(page) -> str:
+    """Render one unreadable PDF page and run RapidOCR on it."""
+    import numpy as np
+
+    pix = page.get_pixmap(dpi=250, colorspace=pymupdf.csRGB, alpha=False)
+    image = np.frombuffer(pix.samples, dtype=np.uint8).reshape(
+        pix.height, pix.width, 3
+    )
+    return _image_text(_get_ocr()(image))
+
+
+def extract_pdf_fast(file_path: str | Path) -> str:
+    """Use native PDF text wherever possible; OCR unreadable pages only."""
+    pages = []
+    with pymupdf.open(str(file_path)) as doc:
+        if doc.needs_pass:
+            raise ValueError("Please upload an unlocked PDF.")
+        for number, page in enumerate(doc, 1):
+            blocks = [b[4].strip() for b in page.get_text("blocks", sort=True)
+                      if b[6] == 0]
+            evidence = []
+            if blocks:
+                evidence = _payment_evidence(page) + _due_date_evidence(page, blocks)
+            text = "\n\n".join(blocks + list(dict.fromkeys(evidence)))
+
+            if not (is_valid_bill_text(text) or is_valid_back_page(text)):
+                logger.warning("PDF page %d: using RapidOCR.", number)
+                text = extract_scanned_page(page)
+                if not is_valid_image_text(text):
+                    raise ValueError(
+                        f"Could not reliably read PDF page {number}. "
+                        "Please upload a clearer image or the original KE PDF."
+                    )
+
+            pages.append(f"## Page {number}\n\n{text}")
+
+    if not pages:
+        raise ValueError("The PDF has no pages.")
+    return "\n\n".join(pages)
+
+
+def pdf_to_markdown(file_path: str | Path) -> str:
+    """Extract a digital PDF, scanned PDF or image without other OCR engines."""
     file_path = Path(file_path)
     start = time.perf_counter()
 
-    text = ""
-    # Fast path for digital PDFs
     if file_path.suffix.lower() == ".pdf":
-        try:
-            text = extract_pdf_fast(file_path)
+        text = extract_pdf_fast(file_path)
+    elif file_path.suffix.lower() in (".png", ".jpg", ".jpeg"):
+        text = extract_image_fast(file_path)
+        if not is_valid_image_text(text):
+            raise ValueError(
+                "Could not reliably read this image. "
+                "Please upload a clearer image or the original KE PDF."
+            )
+    else:
+        raise ValueError("This file is not a PDF, PNG or JPG.")
 
-            if is_valid_bill_text(text):
-                return text
-
-            logger.warning("PDF validation failed. Falling back to Docling.")
-
-        except Exception:
-            logger.exception("Fast PDF extraction failed.")
-
-    # Fallback for scanned PDFs, images or incomplete text
-    logger.warning("Using Docling OCR extraction.")
-
-    markdown = _get_docling().convert_to_markdown(
-        source=str(file_path),
-        raises_on_error=True,
-    )
-
-    if not markdown or not markdown.strip():
-        raise ValueError("Could not extract readable bill data.")
-
-    logger.warning(
-        "Docling extraction completed in %.2f seconds",
-        time.perf_counter() - start,
-    )
-
-    return (text + "\n\n## Docling fallback\n\n" + markdown) if text else markdown
+    logger.warning("Bill extraction completed in %.2f seconds.",
+                   time.perf_counter() - start)
+    return text
 
 
 # ---------------------------------------------------------------- bills
-def _save_extracted_bill(pdf_path: Path, md_path: Path) -> None:
-    """Extract once and replace the cached text only after success."""
-    markdown = pdf_to_markdown(pdf_path)
+def _save_extracted_bill(paths: list[Path], md_path: Path) -> None:
+    """Extract each page, then replace the cache only after all succeed."""
+    pages = []
+    for number, path in enumerate(paths, 1):
+        try:
+            text = pdf_to_markdown(path)
+        except ValueError as e:
+            if len(paths) > 1:
+                raise ValueError(f"Image {number}: {e}") from e
+            raise
+        if len(paths) > 1:
+            text = f"## Page {number}\n\n{text}"
+        pages.append(text)
+
+    markdown = "\n\n".join(pages)
     temp = md_path.with_name(md_path.name + "." + secrets.token_hex(6) + ".tmp")
     try:
         temp.write_text(EXTRACTION_MARKER + "\n" + markdown, encoding="utf-8")
@@ -368,48 +466,78 @@ def _save_extracted_bill(pdf_path: Path, md_path: Path) -> None:
 
 
 def add_bill(user_id: str, filename: str, pdf_bytes: bytes) -> tuple[str, bool]:
-    """Store a bill (PDF, PNG or JPG) for a user. Returns (bill_id, is_new).
+    """Keep the existing single-file upload API."""
+    return add_bill_pages(user_id, [(filename, pdf_bytes)])
 
-    If this user already uploaded the same file, OCR is skipped.
-    """
+
+def add_bill_pages(
+    user_id: str, files: list[tuple[str, bytes]]
+) -> tuple[str, bool]:
+    """Store one PDF or one/two images as one bill, in upload order."""
     user_id = _uid(user_id)
-    ext = detect_file_type(pdf_bytes)
-    if ext is None:
-        raise ValueError("This file is not a PDF, PNG or JPG.")
-    if len(pdf_bytes) > MAX_UPLOAD_BYTES:
-        raise ValueError("File is too large (max 10 MB).")
+    if not 1 <= len(files) <= MAX_IMAGE_PAGES:
+        raise ValueError("Upload one PDF or up to two images of the same bill.")
 
-    file_hash = hashlib.sha256(pdf_bytes).hexdigest()
+    extensions = []
+    hashes = []
+    for name, data in files:
+        ext = detect_file_type(data)
+        if ext is None:
+            raise ValueError(f"{Path(name).name} is not a PDF, PNG or JPG.")
+        if len(data) > MAX_UPLOAD_BYTES:
+            raise ValueError("Each file must be 10 MB or less.")
+        extensions.append(ext)
+        hashes.append(hashlib.sha256(data).hexdigest())
+
+    if len(files) > 1 and "pdf" in extensions:
+        raise ValueError("Upload a single PDF or images, not both.")
+    if len(set(hashes)) != len(hashes):
+        raise ValueError("The same image was selected twice.")
+
+    # Preserve existing single-file IDs. Multiple pages get one ordered ID.
+    file_hash = (hashes[0] if len(files) == 1 else
+                 hashlib.sha256(("bill-pages:" + "".join(hashes)).encode()).hexdigest())
     bill_id = file_hash[:12]
 
     with _connect() as conn:
         existing = _owns_bill(conn, user_id, bill_id)
 
     pdf_dir, md_dir = _user_dirs(user_id)
-    pdf_path = pdf_dir / f"{bill_id}.{ext}"
+    paths = [
+        pdf_dir / (f"{bill_id}.{ext}" if len(files) == 1
+                   else f"{bill_id}_{number}.{ext}")
+        for number, ext in enumerate(extensions, 1)
+    ]
     md_path = md_dir / f"{bill_id}.md"
+
     if existing:
-        if md_path.exists() and md_path.read_text(encoding="utf-8").startswith(EXTRACTION_MARKER):
+        for path, (_, data) in zip(paths, files):
+            if not path.exists():
+                path.write_bytes(data)
+        if md_path.exists() and md_path.read_text(encoding="utf-8").startswith(
+            EXTRACTION_MARKER
+        ):
             return bill_id, False
-        if not pdf_path.exists():
-            pdf_path.write_bytes(pdf_bytes)
-        _save_extracted_bill(pdf_path, md_path)
+        _save_extracted_bill(paths, md_path)
         return bill_id, False
 
-    pdf_path.write_bytes(pdf_bytes)
     try:
-        _save_extracted_bill(pdf_path, md_path)
+        for path, (_, data) in zip(paths, files):
+            path.write_bytes(data)
+        _save_extracted_bill(paths, md_path)
+        filename = " + ".join(Path(name).name for name, _ in files)[:120]
+        with _connect() as conn:
+            conn.execute(
+                "INSERT INTO bills (user_id, bill_id, filename, file_hash, uploaded_at) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (user_id, bill_id, filename, file_hash, _now()),
+            )
     except Exception:
-        pdf_path.unlink(missing_ok=True)
+        for path in paths:
+            path.unlink(missing_ok=True)
         md_path.unlink(missing_ok=True)
         raise
 
-    with _connect() as conn:
-        conn.execute(
-            "INSERT INTO bills (user_id, bill_id, filename, file_hash, uploaded_at) "
-            "VALUES (?, ?, ?, ?, ?)",
-            (user_id, bill_id, Path(filename).name[:120], file_hash, _now()),
-        )
     return bill_id, True
 
 
@@ -432,13 +560,19 @@ def read_bill_markdown(user_id: str, bill_id: str) -> str:
     with _connect() as conn:
         if not _owns_bill(conn, user_id, bill_id):
             raise KeyError("Bill not found for this user.")
-    return (USERS_DIR / user_id / "bills" / f"{bill_id}.md").read_text(encoding="utf-8").removeprefix(EXTRACTION_MARKER).lstrip()
+    text = (USERS_DIR / user_id / "bills" / f"{bill_id}.md").read_text(encoding="utf-8")
+    for marker in (EXTRACTION_MARKER, *LEGACY_EXTRACTION_MARKERS):
+        text = text.removeprefix(marker)
+    return text.lstrip()
 
 
 def _remove_bill_files(user_id: str, bill_id: str) -> None:
     """Delete the original upload (any type) and the cached markdown."""
+    pdf_dir = USERS_DIR / user_id / "pdfs"
     for ext in ALLOWED_EXTENSIONS:
-        (USERS_DIR / user_id / "pdfs" / f"{bill_id}.{ext}").unlink(missing_ok=True)
+        (pdf_dir / f"{bill_id}.{ext}").unlink(missing_ok=True)
+        for number in range(1, MAX_IMAGE_PAGES + 1):
+            (pdf_dir / f"{bill_id}_{number}.{ext}").unlink(missing_ok=True)
     (USERS_DIR / user_id / "bills" / f"{bill_id}.md").unlink(missing_ok=True)
 
 

@@ -8,8 +8,7 @@ lancedb
 pyarrow
 sqlalchemy
 ollama
-docling
-easyocr
-pytest
 pymupdf
-pymupdf4llm
+rapidocr
+onnxruntime
+numpy

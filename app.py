@@ -23,6 +23,8 @@ store.init_db()
 user_id = require_login()
 
 log = logging.getLogger("bill_bot")
+logging.getLogger("bill_rag").setLevel(logging.INFO)
+
 # Every session_state key of this app starts with "app_" (cleared on logout, see auth.py)
 ACTIVE = "app_active_chat"  # chat_id being shown, or None for the "new chat" screen
 
@@ -193,36 +195,46 @@ def _bill_label(bill: dict) -> str:
 def render_upload_card() -> None:
     n = st.session_state.setdefault("app_uploader_n", 0)
     with st.container(border=True):
-        st.html(ui.card_title("Upload a bill", "PDF, PNG or JPG, up to 10 MB."))
+        st.html(ui.card_title(
+            "Upload a bill",
+            "One PDF or up to two PNG/JPG images of the same bill. 10 MB each.",
+        ))
         uploaded = st.file_uploader(
             "Upload a bill",
             type=["pdf", "png", "jpg", "jpeg"],
+            accept_multiple_files=True,
             key=f"app_uploader_{n}",
             label_visibility="collapsed",
         )
-        if uploaded is None:
+        if not uploaded:
             return
-        if st.session_state.get("app_bad_upload") == uploaded.file_id:
-            st.error(
-                st.session_state.get("app_upload_error", "Could not read this file.")
-            )
+        if len(uploaded) > store.MAX_IMAGE_PAGES:
+            st.error("Upload one PDF or up to two images.")
+            return
+        if len(uploaded) > 1 and any(f.name.lower().endswith(".pdf") for f in uploaded):
+            st.error("Upload one PDF or images, not both.")
             return
 
-        with st.spinner("Reading your bill. This can take a minute..."):
+        st.caption("For images, add the front page first and the back page second.")
+        if not st.button("Read bill", type="primary", key="app_read_bill",
+                         use_container_width=True):
+            return
+
+        with st.spinner("Reading your bill..."):
             try:
-                bill_id, is_new = store.add_bill(
-                    user_id, uploaded.name, uploaded.getvalue()
+                bill_id, is_new = store.add_bill_pages(
+                    user_id, [(f.name, f.getvalue()) for f in uploaded]
                 )
             except Exception as e:
-                st.session_state["app_bad_upload"] = uploaded.file_id
-                st.session_state["app_upload_error"] = f"Could not read this file: {e}"
-                st.rerun()
+                st.error(f"Could not read this bill: {e}")
+                return
+
+        # Old OCR may have been refreshed for an existing bill.
+        get_bill.clear()
         start_chat(bill_id)
-        st.session_state["app_uploader_n"] = n + 1  # empties the uploader
+        st.session_state["app_uploader_n"] = n + 1
         st.session_state["app_flash"] = (
-            "Bill saved."
-            if is_new
-            else "You already uploaded this bill. Loaded from cache."
+            "Bill saved." if is_new else "Saved bill loaded."
         )
         st.rerun()
 

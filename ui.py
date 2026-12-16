@@ -215,7 +215,24 @@ h1, h2, h3 { letter-spacing: -0.02em; }
 
 [data-testid="stChatInput"] { border-radius:18px; border:1px solid var(--line); background:var(--surface);
                               box-shadow:var(--shadow); }
-[data-testid="stChatInput"]:focus-within { border-color:var(--teal); }
+/* Use the outer rounded border as the single focus indicator. */
+[data-testid="stChatInput"]:focus-within {
+    border-color:var(--teal) !important;
+    box-shadow:var(--shadow), 0 0 0 1px var(--teal);
+}
+/* The global :focus-visible rule must not draw a second rectangle
+   around the textarea inside the chat composer. */
+[data-testid="stChatInput"] textarea,
+[data-testid="stChatInput"] textarea:focus-visible {
+    outline:none !important;
+    border:none !important;
+    box-shadow:none !important;
+}
+[data-testid="stChatInput"] [data-baseweb="textarea"],
+[data-testid="stChatInput"] [data-baseweb="base-input"] {
+    border-color:transparent !important;
+    box-shadow:none !important;
+}
 [data-testid="stBottom"] > div { background:transparent; }
 
 /* ---------- login ---------- */

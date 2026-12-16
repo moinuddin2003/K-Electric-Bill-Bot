@@ -6,8 +6,8 @@ python index_knowledge.py --reindex   # after you edit ke_bill_knowledge_base.md
 
 import argparse
 
-from agno.knowledge.chunking.recursive import RecursiveChunking
-from agno.knowledge.reader.text_reader import TextReader
+from agno.knowledge.chunking.markdown import MarkdownChunking
+from agno.knowledge.reader.markdown_reader import MarkdownReader
 
 from knowledge_base import KNOWLEDGE_FILE, get_knowledge
 
@@ -25,12 +25,14 @@ def main() -> None:
     get_knowledge().insert(
         name="K-Electric bill knowledge base",
         path=str(KNOWLEDGE_FILE),
-        reader=TextReader(
+        reader=MarkdownReader(
             name="K-Electric Guide Reader",
-            chunking_strategy=RecursiveChunking(chunk_size=1000, overlap=100),
+            chunking_strategy=MarkdownChunking(
+                chunk_size=1000,
+                overlap=0,
+                split_on_headings=2,
+            ),
         ),
-        upsert=args.reindex,
-        skip_if_exists=not args.reindex,
     )
     print("Knowledge base indexed.")
 
