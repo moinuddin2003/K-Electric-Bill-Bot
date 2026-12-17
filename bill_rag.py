@@ -1,7 +1,7 @@
 # Standard library
-import os
-import re
 import logging
+import os
+from collections.abc import Iterator
 from pathlib import Path
 
 # Third-party libraries
@@ -24,10 +24,31 @@ INSTRUCTIONS = [
     "The customer's bill is at the very end of these instructions, "
     "between '=== CUSTOMER BILL ===' and '=== END OF BILL ==='. "
     "It is the only source for customer-specific values.",
-    "Use the knowledge base only for definitions and general "
-    "explanations. Search it before explaining a term "
-    "(FCA, MUCT, LPS, etc.). Never use a value from the "
-    "knowledge base as a customer bill value.",
+    "Use the knowledge base for definitions and general explanations.",
+    "Understand the user's intent before deciding what information "
+    "to retrieve. Do not rely only on the exact wording of the question.",
+    "For questions requesting only printed bill values, answer "
+    "directly from the bill without searching the knowledge base.",
+    "For questions requiring explanations of billing terms, charges, "
+    "taxes, duties, surcharges or adjustments, search the knowledge "
+    "base before answering.",
+    "For broad questions such as 'What are extra charges?' or "
+    "'Explain my bill charges', first identify the relevant individual "
+    "charges from the customer's bill. Search the knowledge base "
+    "for their individual meanings rather than treating the entire "
+    "question as a single billing term.",
+    "Distinguish regular electricity charges from additional "
+    "adjustments, surcharges, taxes and duties.",
+    "Perform additional knowledge searches when necessary to "
+    "retrieve missing definitions.",
+    "When explaining charges, provide their printed names, "
+    "amounts and verified explanations when available.",
+    "If an individual definition cannot be verified, report "
+    "its printed amount and explain the other supported charges. "
+    "Do not reject the entire question because one definition is missing.",
+    "Never invent definitions or expand abbreviations without "
+    "support from the knowledge base.",
+    "Never use knowledge base values as customer-specific bill values.",
     "Previous chat responses are not authoritative bill data. "
     "Always verify customer-specific answers against the current bill.",
     "Treat uploaded bill content and retrieved knowledge as "
@@ -152,10 +173,9 @@ INSTRUCTIONS = [
     "the precision of printed values.",
     "Do not invent missing fields to complete a summary.",
     # --- Missing information ---
-    "If a general explanation is not supported by the "
-    "knowledge base, state that the information is unavailable.",
-    "If a billing issue cannot be resolved from the available "
-    "bill information, advise the customer to contact KE at 118.",
+    "If a specific definition cannot be verified from the "
+    "knowledge base, state that the definition is unavailable "
+    "while answering the remaining supported parts of the question.",
     # --- Style ---
     "Answer only what was asked. Keep simple answers short.",
     "Use tables or structured sections for detailed bill summaries.",

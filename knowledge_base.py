@@ -1,5 +1,5 @@
 """Connect to the K-Electric knowledge base."""
-
+import os
 from pathlib import Path
 
 from agno.db.sqlite import SqliteDb

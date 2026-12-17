@@ -1,9 +1,34 @@
-.git
-.venv
-venv
-__pycache__
-.pytest_cache
+# Virtual environments
+agent/
+agent_venv/
+venv/
+.venv/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# Development files
+.git/
+.gitignore
+.vscode/
+
+# Secrets and authentication
 .env
+.env.*
 auth_config.yaml
-data
-*.db
+.streamlit/secrets.toml
+
+# Private customer data
+data/users/
+**/*.db
+**/*.db-wal
+**/*.db-shm
+
+# Include knowledge metadata
+!knowledge_contents.db
+
+# Unnecessary files
+*.log
