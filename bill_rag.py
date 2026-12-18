@@ -226,6 +226,10 @@ def build_agent(knowledge: Knowledge | None, bill_text: str) -> Agent:
         add_history_to_context=True,
         num_history_messages=2,
         read_tool_call_history=False,
+        request_params={
+            "reasoning_effort": "low",
+            "max_completion_tokens": 4096,
+        },
         debug_mode=1,
     )
 
